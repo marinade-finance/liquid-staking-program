@@ -165,8 +165,6 @@ pub fn check_token_source_account<'info>(
     Ok(())
 }
 
-/// Pure decision logic: cranking is not allowed while partitioned epoch rewards
-/// are being distributed (some stake accounts credited, others not yet).
 pub fn check_epoch_rewards_not_active(epoch_rewards: &EpochRewards) -> Result<()> {
     check_epoch_rewards_flag(epoch_rewards.active)
 }
@@ -179,8 +177,6 @@ pub fn check_epoch_rewards_flag(active: bool) -> Result<()> {
     Ok(())
 }
 
-/// Reads the EpochRewards sysvar through the syscall (no extra account needed)
-/// and fails with `EpochRewardsDistributionActive` while rewards are distributed.
 pub fn check_epoch_rewards_distribution_not_active() -> Result<()> {
     check_epoch_rewards_not_active(&EpochRewards::get()?)
 }

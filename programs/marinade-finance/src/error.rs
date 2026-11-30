@@ -292,7 +292,6 @@ pub enum MarinadeError {
     #[msg("Wrong deposited stake account data length")]
     WrongStakeAccountDataLength, // 6093 0x17cd
 
-    /// partitioned epoch rewards are being distributed (EpochRewards sysvar `active`)
     #[msg("Epoch rewards distribution is active, try again in a few slots")]
     EpochRewardsDistributionActive, // 6094 0x17ce
 }
