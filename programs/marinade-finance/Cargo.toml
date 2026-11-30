@@ -27,3 +27,6 @@ overflow-checks = true
 anchor-lang = "=0.31.1"
 anchor-spl = { version = "=0.31.1", default-features = false, features = ["stake", "mint", "token"] }
 solana-security-txt = "1.1.1"
+
+[dev-dependencies]
+proptest = "1"
