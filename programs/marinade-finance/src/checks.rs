@@ -165,20 +165,16 @@ pub fn check_token_source_account<'info>(
     Ok(())
 }
 
-pub fn check_epoch_rewards_not_active(epoch_rewards: &EpochRewards) -> Result<()> {
-    check_epoch_rewards_flag(epoch_rewards.active)
-}
-
-pub fn check_epoch_rewards_flag(active: bool) -> Result<()> {
-    if active {
+pub fn check_epoch_rewards_inactive(epoch_rewards: &EpochRewards) -> Result<()> {
+    if epoch_rewards.active {
         msg!("EpochRewards distribution is active; stake balances are partially updated");
         return Err(error!(MarinadeError::EpochRewardsDistributionActive));
     }
     Ok(())
 }
 
-pub fn check_epoch_rewards_distribution_not_active() -> Result<()> {
-    check_epoch_rewards_not_active(&EpochRewards::get()?)
+pub fn require_epoch_rewards_inactive() -> Result<()> {
+    check_epoch_rewards_inactive(&EpochRewards::get()?)
 }
 
 #[cfg(test)]
@@ -195,15 +191,14 @@ mod epoch_rewards_tests {
     #[test]
     fn rejects_when_active() {
         assert_eq!(
-            check_epoch_rewards_not_active(&rewards(true)).unwrap_err(),
+            check_epoch_rewards_inactive(&rewards(true)).unwrap_err(),
             error!(MarinadeError::EpochRewardsDistributionActive)
         );
     }
 
     #[test]
     fn accepts_when_inactive() {
-        assert!(check_epoch_rewards_not_active(&rewards(false)).is_ok());
-        assert!(check_epoch_rewards_flag(false).is_ok());
+        assert!(check_epoch_rewards_inactive(&rewards(false)).is_ok());
     }
 
     #[test]
