@@ -144,7 +144,7 @@ pub fn check_token_source_account<'info>(
 ) -> Result<()> {
     if source_account.delegate.contains(authority) {
         // if delegated, check delegated amount
-        // delegated_amount & delegate must be set on the user's msol account before calling OrderUnstake
+        // delegated_amount & delegate must be set on the user's msol account before calling the instruction
         require_lte!(
             token_amount,
             source_account.delegated_amount,
