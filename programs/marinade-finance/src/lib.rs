@@ -149,17 +149,12 @@ pub mod marinade_finance {
     }
 
     //-------------------------------------------------------------------------------------
-    // Advanced instructions: deposit-stake-account, Delayed-Unstake
+    // Delayed-Unstake: new tickets can no longer be ordered (`order_unstake` was removed,
+    // use `withdraw_stake_account` to unstake). `claim` stays so outstanding tickets remain payable.
     // backend/bot "crank" related functions:
-    // * order_unstake (starts stake-account deactivation)
     // * withdraw (delete & withdraw from a deactivated stake-account)
     // * update (compute stake-account rewards & update mSOL price)
     //-------------------------------------------------------------------------------------
-
-    pub fn order_unstake(ctx: Context<OrderUnstake>, msol_amount: u64) -> Result<()> {
-        check_context(&ctx)?;
-        ctx.accounts.process(msol_amount)
-    }
 
     pub fn claim(ctx: Context<Claim>) -> Result<()> {
         check_context(&ctx)?;
