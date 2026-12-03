@@ -134,7 +134,7 @@ Status: Draft
 
 ### Action: Delayed Unstake
 
-> **Deprecated:** the `order_unstake` instruction has been removed; new delayed-unstake tickets can no longer be created. To unstake without the liquidity pool, use `withdraw_stake_account`. `claim` remains available so outstanding tickets can still be redeemed. The section below describes the original design.
+> **Deprecated:** the `order_unstake` instruction has been removed; new delayed-unstake tickets can no longer be created. To unstake without the liquidity pool, use `withdraw_stake_account`. That instruction works only while the admin-set `withdraw_stake_account_enabled` flag is on; otherwise it fails with `WithdrawStakeAccountIsNotEnabled`. `claim` remains available so outstanding tickets can still be redeemed. The section below describes the original design.
 
 Key business objective: **We should try to provide the user their SOL as soon as possible. **
 
