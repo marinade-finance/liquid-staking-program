@@ -1,6 +1,8 @@
 use crate::MarinadeError;
 use anchor_lang::prelude::*;
+use anchor_lang::solana_program::epoch_rewards::EpochRewards;
 use anchor_lang::solana_program::stake::state::StakeState;
+use anchor_lang::solana_program::sysvar::Sysvar;
 use anchor_spl::token::{Mint, TokenAccount};
 
 pub fn check_owner_program<'info, A: ToAccountInfo<'info>>(
@@ -161,4 +163,50 @@ pub fn check_token_source_account<'info>(
             .map_err(|e| e.with_pubkeys((source_account.owner, *authority)));
     }
     Ok(())
+}
+
+pub fn check_epoch_rewards_inactive(epoch_rewards: &EpochRewards) -> Result<()> {
+    if epoch_rewards.active {
+        msg!("EpochRewards distribution is active; stake balances are partially updated");
+        return Err(error!(MarinadeError::EpochRewardsDistributionActive));
+    }
+    Ok(())
+}
+
+pub fn require_epoch_rewards_inactive() -> Result<()> {
+    check_epoch_rewards_inactive(&EpochRewards::get()?)
+}
+
+#[cfg(test)]
+mod epoch_rewards_tests {
+    use super::*;
+
+    fn rewards(active: bool) -> EpochRewards {
+        EpochRewards {
+            active,
+            ..EpochRewards::default()
+        }
+    }
+
+    #[test]
+    fn rejects_when_active() {
+        assert_eq!(
+            check_epoch_rewards_inactive(&rewards(true)).unwrap_err(),
+            error!(MarinadeError::EpochRewardsDistributionActive)
+        );
+    }
+
+    #[test]
+    fn accepts_when_inactive() {
+        assert!(check_epoch_rewards_inactive(&rewards(false)).is_ok());
+    }
+
+    #[test]
+    fn error_code_is_appended() {
+        assert_eq!(
+            u32::from(MarinadeError::EpochRewardsDistributionActive),
+            6094
+        );
+        assert_eq!(u32::from(MarinadeError::WrongStakeAccountDataLength), 6093);
+    }
 }

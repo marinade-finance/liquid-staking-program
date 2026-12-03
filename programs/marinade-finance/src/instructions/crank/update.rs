@@ -8,7 +8,7 @@ use anchor_lang::system_program::{transfer, Transfer};
 use anchor_spl::stake::{withdraw, Stake, StakeAccount, Withdraw};
 use anchor_spl::token::{mint_to, Mint, MintTo, Token};
 
-use crate::checks::stake_rent_exempt_reserve;
+use crate::checks::{require_epoch_rewards_inactive, stake_rent_exempt_reserve};
 use crate::events::crank::{UpdateActiveEvent, UpdateDeactivatedEvent};
 use crate::events::U64ValueChange;
 use crate::require_lte;
@@ -305,6 +305,7 @@ impl<'info> UpdateActive<'info> {
     // fn update_active()
     pub fn process(&mut self, stake_index: u32, validator_index: u32) -> Result<()> {
         require!(!self.state.paused, MarinadeError::ProgramIsPaused);
+        require_epoch_rewards_inactive()?;
         // It is violating the invariants if the delinquent upgrader is currently iterating validators
         require!(
             !self.state.delinquent_upgrader.is_iterating_validators(),
