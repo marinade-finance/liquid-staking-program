@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   program-buffer:
-    uses: marinade-finance/.github/.github/workflows/program-buffer.yml@3044ec663a376178f1b3e7723c25f49ffd91bb27
+    uses: marinade-finance/.github/.github/workflows/program-buffer.yml@98ad5a56d2f723b8214b9680f22cf5fbebcb3c39
     secrets: inherit
     with:
       ref: ${{ inputs.ref }}
