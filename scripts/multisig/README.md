@@ -26,7 +26,10 @@ pnpm install
 
 ## Use
 
-Download `multisig.json` from the run's `program-buffer-review` artifact.
+Propose only after the run's handoff, with `multisig.json` from its `program-buffer-proposal` artifact: before the
+handoff the proposer still holds the buffer, and `propose` would fund a transaction account the check then refuses.
+The `program-buffer-review` artifact (published before the handoff) carries the same `multisig.json`, to check it
+early.
 
 | Step | Who | Command |
 |---|---|---|
