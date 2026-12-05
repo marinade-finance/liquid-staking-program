@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   close:
-    uses: marinade-finance/.github/.github/workflows/program-buffer-close.yml@ecc9e980e0a81895ec488813ec83ef52b68505ef
+    uses: marinade-finance/.github/.github/workflows/program-buffer-close.yml@6751998f6891e45468696685fdb560f9b80a66d7
     secrets: inherit
     with:
       refund-to: ${{ inputs.refund-to }}
