@@ -39,7 +39,7 @@ jobs:
       program-id: MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD
       multisig: magrsHFQxkkioAy45VWnZnFBBdKVdy2ZiRoRGYT9Wed
       idl-governance: M5Fg6GipNvPzWgXNr5wj1EDcp8GB9J53cgyE7YGYLbL
-      proposer: ''
+      proposer: cLxRJqvvNXqC4ifgdbTvrHP1omigaJnV8yDd6B3z8MQ
       library-name: marinade_finance
       idl: anchor
       idl-account: anchor

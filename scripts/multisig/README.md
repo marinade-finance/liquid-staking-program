@@ -26,7 +26,7 @@ pnpm install
 
 ## Use
 
-Download `multisig.json` from the run's `program-buffer-proposal` artifact.
+Download `multisig.json` from the run's `program-buffer-review` artifact.
 
 | Step | Who | Command |
 |---|---|---|

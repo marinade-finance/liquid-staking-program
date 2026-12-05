@@ -20,5 +20,5 @@ jobs:
     secrets: inherit
     with:
       refund-to: ${{ inputs.refund-to }}
-      proposer: ''
+      proposer: cLxRJqvvNXqC4ifgdbTvrHP1omigaJnV8yDd6B3z8MQ
       program-id: MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD
