@@ -257,15 +257,31 @@ async function loadSigner(pathOrUrl: string): Promise<Signer> {
 }
 
 class Chain {
+  /** The slot of the latest confirmation: later reads are served from at least it, so a lagging RPC node behind a
+   * load balancer cannot hide what this tool just landed. */
+  private minContextSlot = 0
+
   constructor(
     readonly connection: Connection,
     readonly computeUnitPrice: number,
   ) {}
 
   async data(address: PublicKey, what: string): Promise<{ data: Buffer; owner: PublicKey; lamports: number }> {
-    const info = await this.connection.getAccountInfo(address, 'confirmed')
-    if (info === null) throw new Error(`${what} ${address.toBase58()} does not exist`)
-    return { data: info.data, owner: info.owner, lamports: info.lamports }
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const info = await this.connection.getAccountInfo(address, {
+          commitment: 'confirmed',
+          minContextSlot: this.minContextSlot,
+        })
+        if (info === null) throw new Error(`${what} ${address.toBase58()} does not exist`)
+        return { data: info.data, owner: info.owner, lamports: info.lamports }
+      } catch (e) {
+        // JSON-RPC -32016: the node serving the read has not reached minContextSlot yet
+        const behind = (e as { code?: number }).code === -32016 || String(e).includes('Minimum context slot')
+        if (!behind || attempt >= 10) throw e
+        await new Promise(resolve => setTimeout(resolve, 1000))
+      }
+    }
   }
 
   /** Simulates before any signature, so a Ledger is asked only for a transaction that would land. */
@@ -315,6 +331,7 @@ class Chain {
       'confirmed',
     )
     if (result.value.err !== null) throw new Error(`${label}: ${signature} failed: ${JSON.stringify(result.value.err)}`)
+    this.minContextSlot = Math.max(this.minContextSlot, result.context.slot)
     console.error(`${label}: ${signature}`)
     return signature
   }
@@ -429,6 +446,7 @@ async function cmdPropose(chain: Chain, artifact: Artifact, opts: Options): Prom
   if (selected.length === 0) throw new Error(`nothing to propose${opts.name ? ` named ${opts.name}` : ''}`)
   const program = new PublicKey(artifact.multisig_program)
   const proposed: { name: string; transaction: string }[] = []
+  const out = opts.out ?? 'multisig-proposed.json'
   for (const entry of selected) {
     const transaction = Keypair.generate()
     const space = transactionAccountSize(entry, multisig.owners.length)
@@ -449,11 +467,11 @@ async function cmdPropose(chain: Chain, artifact: Artifact, opts: Options): Prom
       [proposer],
       [transaction],
     )
-    await checkTransaction(chain, artifact, transaction.publicKey, entry.name)
+    // written after each confirmed proposal, so a later failure (a rejected signature, a check) keeps the ones made
     proposed.push({ name: entry.name, transaction: transaction.publicKey.toBase58() })
+    writeFileSync(out, JSON.stringify(proposed, null, 2) + '\n')
+    await checkTransaction(chain, artifact, transaction.publicKey, entry.name)
   }
-  const out = opts.out ?? 'multisig-proposed.json'
-  writeFileSync(out, JSON.stringify(proposed, null, 2) + '\n')
   console.log(`proposed ${proposed.map(p => `${p.name} ${p.transaction}`).join(', ')}; written to ${out}`)
 }
 

@@ -4,8 +4,7 @@ The upgrade authority of the liquid staking program is the signer of the multisi
 `magrsHFQxkkioAy45VWnZnFBBdKVdy2ZiRoRGYT9Wed` (program `msigmtwzgXJHj2ext4XJjCDmpbcMuufFb5cHuwg6Xdt`).
 The shared program-buffer workflow (`marinade-finance/.github`) builds the program, writes the buffer, and hands it to
 that signer. It then publishes `multisig.json`, which lists the multisig transactions of the upgrade in execution
-order. This tool proposes, checks, approves and executes those transactions, with a Ledger (or Trezor) for the
-owners.
+order. This tool proposes, checks, approves and executes those transactions, with a Ledger for the owners.
 
 Each multisig transaction holds one instruction. The upgrade carries the executor key E as an extra signer, so only E
 can execute it once the owners have approved ([Program Upgrade Ceremony](https://github.com/marinade-finance/internal-docs)).
