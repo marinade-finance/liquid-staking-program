@@ -403,11 +403,10 @@ async function checkTransaction(chain: Chain, artifact: Artifact, address: Publi
     throw new Error(`${address.toBase58()} was created for owner set ${stored.ownerSetSeqno}, now ${multisig.ownerSetSeqno}`)
   }
   const entry = match.entry
-  if (entry.name === 'upgrade') {
-    if (artifact.executor === null) throw new Error('the artifact names no executor for the upgrade')
-    const bound = entry.accounts.filter(a => a.pubkey === artifact.executor && a.is_signer && !a.is_writable)
-    if (bound.length !== 1) throw new Error(`the upgrade does not carry the executor ${artifact.executor} as a signer`)
-  }
+  // every entry carries the executor E as a signer: once approved, only E can execute any of them
+  if (artifact.executor === null) throw new Error('the artifact names no executor')
+  const bound = entry.accounts.filter(a => a.pubkey === artifact.executor && a.is_signer && !a.is_writable)
+  if (bound.length !== 1) throw new Error(`${entry.name} does not carry the executor ${artifact.executor} as a signer`)
   const approvals = stored.signers.filter(Boolean).length
   console.log(`${address.toBase58()}: ${match.group} entry ${match.index + 1} "${entry.name}" (${entry.label})`)
   console.log(`  program ${stored.programId.toBase58()}, executed: ${stored.didExecute}`)
@@ -429,8 +428,8 @@ async function checkTransaction(chain: Chain, artifact: Artifact, address: Publi
     }
     const hash = executableHash(info.data.subarray(BPF_BUFFER_HEADER))
     console.log(`  buffer ${buffer.toBase58()}: authority ${authority}, executable hash ${hash}`)
-    console.log(`  executor ${artifact.executor}: required signer`)
   }
+  console.log(`  executor ${artifact.executor}: required signer`)
   return { stored, entry, multisig, approvals }
 }
 

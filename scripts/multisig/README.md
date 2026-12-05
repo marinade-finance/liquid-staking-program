@@ -6,13 +6,14 @@ The shared program-buffer workflow (`marinade-finance/.github`) builds the progr
 that signer. It then publishes `multisig.json`, which lists the multisig transactions of the upgrade in execution
 order. This tool proposes, checks, approves and executes those transactions, with a Ledger for the owners.
 
-Each multisig transaction holds one instruction. The upgrade carries the executor key E as an extra signer, so only E
-can execute it once the owners have approved ([Program Upgrade Ceremony](https://github.com/marinade-finance/internal-docs)).
+Each multisig transaction holds one instruction, and every one carries the executor key E as an extra signer, so once
+the owners have approved, only E can execute any of them
+([Program Upgrade Ceremony](https://github.com/marinade-finance/internal-docs)).
 
 Every command first checks the multisig and the transaction account against `multisig.json`:
 - the signer, the owner set and the threshold;
 - the program, every account with its signer and writable flags, and the data;
-- for the upgrade, that the buffer belongs to the multisig signer and that E is a required signer.
+- that E is a required signer; for the upgrade, also that the buffer belongs to the multisig signer.
 
 A transaction that matches no entry is refused. Before a wallet is asked to sign, each transaction is simulated.
 
@@ -42,11 +43,11 @@ early.
   written to `multisig-proposed.json`. The proposal counts as the proposer's approval.
 - **Check** prints the entry the transaction matches and each account, then the buffer's executable hash and who has
   approved. Compare the hash with your own build of the commit.
-- **Execute** needs the threshold. The upgrade needs E's signature: pass E's keypair, or its Ledger, with `--signer`.
+- **Execute** needs the threshold and E's signature: pass E's keypair, or its Ledger, with `--signer`.
   E pays the fees unless `--fee-payer` is set. After the upgrade, the tool checks that the deployed hash equals the
   buffer's. Execute the entries in the order of `multisig.json`.
 - **Abort:** if the upgrade is not to happen, `propose --abort` creates the transaction that closes the buffer and
-  returns its rent to the run's `refund-to`. That transaction needs no E.
+  returns its rent to the run's `refund-to`. E executes it too.
 
 Common options: `-u <rpc>` (default `https://api.mainnet-beta.solana.com`), and `--compute-unit-price <micro-lamports>`
 (default 50000). A wallet is a keypair file or a `usb://ledger[/<pubkey>][?key=<account>/<change>]` URL, as in the
