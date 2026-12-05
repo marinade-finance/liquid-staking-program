@@ -1,0 +1,4 @@
+library-name = "marinade_finance"
+base-image = "solanafoundation/solana-verifiable-build:3.1.12"
+idl = "anchor"
+idl-account = "anchor"

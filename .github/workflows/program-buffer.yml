@@ -1,0 +1,46 @@
+name: Program buffer
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, tag or branch to build
+        required: true
+        default: main
+      dry-run:
+        description: Build and compare with mainnet only
+        type: boolean
+        default: true
+      refund-to:
+        description: Wallet that funds the proposer and gets every refund (required unless dry run)
+        required: false
+        default: ''
+      executor:
+        description: Public key of this release's executor key E, the only key that can execute the upgrade (required unless dry run)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ inputs.dry-run && format('program-buffer-dry-run-{0}', github.run_id) || 'program-buffer' }}
+  cancel-in-progress: false
+
+jobs:
+  program-buffer:
+    uses: marinade-finance/.github/.github/workflows/program-buffer.yml@b52e272c227d16900d498c94548a9747e8ae31fb
+    secrets: inherit
+    with:
+      ref: ${{ inputs.ref }}
+      dry-run: ${{ inputs.dry-run }}
+      refund-to: ${{ inputs.refund-to }}
+      executor: ${{ inputs.executor }}
+      program-id: MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD
+      multisig: magrsHFQxkkioAy45VWnZnFBBdKVdy2ZiRoRGYT9Wed
+      idl-governance: M5Fg6GipNvPzWgXNr5wj1EDcp8GB9J53cgyE7YGYLbL
+      proposer: ''
+      library-name: marinade_finance
+      idl: anchor
+      idl-account: anchor
+      verified-build: true
