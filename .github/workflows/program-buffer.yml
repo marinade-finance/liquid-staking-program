@@ -43,4 +43,5 @@ jobs:
       library-name: marinade_finance
       idl: anchor
       idl-account: anchor
+      base-image: solanafoundation/solana-verifiable-build:3.1.12
       verified-build: true
