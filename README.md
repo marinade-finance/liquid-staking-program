@@ -42,10 +42,11 @@ audits:
 buffer and the Anchor IDL buffers, hands the program buffer to the signer of the multisig
 `magrsHFQxkkioAy45VWnZnFBBdKVdy2ZiRoRGYT9Wed` and the IDL buffers to the IDL governance
 `M5Fg6GipNvPzWgXNr5wj1EDcp8GB9J53cgyE7YGYLbL`, and renders `multisig.json` (one entry per multisig transaction) and the
-IDL proposal, with the steps owners and voters use to check them. The owners propose, approve and execute the entries
-with [`scripts/multisig`](scripts/multisig/README.md). `.github/program-buffer.toml` holds the build settings, read at
-the built ref. The caller passes the same values as inputs, except `multisig-tool`, which needs the tool at the built
-ref: a key the file sets wins, and a key it omits falls back to the input (every key, at the release tags so far,
+IDL proposal, with the steps owners and voters use to check them. The owners propose, check, approve and execute the
+entries with the `multisig` commands of
+[spl-governance-cli](https://github.com/marinade-finance/spl-governance-cli); the run's summary prints them.
+`.github/program-buffer.toml` holds the build settings, read at the built ref. The caller passes the same values as
+inputs: a key the file sets wins, and a key it omits falls back to the input (every key, at the release tags so far,
 which have no file), so change both together.
 
 Before the first run that is not a dry run, the repository needs (the setup script of the Program Upgrade Ceremony in
