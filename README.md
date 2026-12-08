@@ -53,7 +53,7 @@ Before the first run that is not a dry run, the repository needs (the setup scri
 internal-docs creates them):
 
 - the environments `program-buffer-write`, `program-buffer-handoff` and `program-buffer-refund`, each with the
-  deployment approvers as required reviewers and deployments from `main` only;
+  deployment approvers as required reviewers, *Prevent self-review* on, and deployments from `main` only;
 - in each of them, the secrets `PROGRAM_BUFFER_KEYPAIR` (the proposer key, whose address both callers name as
   `proposer:`) and `PROGRAM_BUFFER_RPC_URL`.
 
