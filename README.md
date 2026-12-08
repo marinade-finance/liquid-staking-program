@@ -45,8 +45,8 @@ buffer and the Anchor IDL buffers, hands the program buffer to the signer of the
 IDL proposal, with the steps owners and voters use to check them. The owners propose, approve and execute the entries
 with [`scripts/multisig`](scripts/multisig/README.md). `.github/program-buffer.toml` holds the build settings, read at
 the built ref. The caller passes the same values as inputs, except `multisig-tool`, which needs the tool at the built
-ref; they apply only to a ref older than the file (every release tag so far), and where the file exists it wins, so
-change both together.
+ref: a key the file sets wins, and a key it omits falls back to the input (every key, at the release tags so far,
+which have no file), so change both together.
 
 Before the first run that is not a dry run, the repository needs (the setup script of the Program Upgrade Ceremony in
 internal-docs creates them):
@@ -71,6 +71,8 @@ holds what the plan job prints, and `handoff`, which gives the program buffer to
 buffers to the IDL governance (the run's summary then lists the multisig transactions and the IDL proposal). To stop
 instead, reject `handoff`; the `refund` approval then follows and closes the buffers. *Program buffer close* closes the
 proposer's buffers, the Anchor IDL ones included, and returns its balance when a run is gone.
+If `write` is rejected, or its approval expires, after the proposer was funded, nothing cleans up: run
+*Program buffer close* to return the proposer's balance.
 
 Both callers share the `program-buffer` concurrency group, and GitHub keeps one pending run per group: a newly queued
 run cancels the one already pending. Dispatch nothing while a close waits behind a run, or the close is cancelled and
