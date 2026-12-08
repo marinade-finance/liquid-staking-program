@@ -116,8 +116,10 @@ CARGO_TARGET_DIR=/tmp/lsp-idl-target ~/.avm/bin/anchor-0.32.1 idl build -p marin
 
 Run the rest outside the repo, in a directory whose `Anchor.toml` has only a `[provider]` section: the repo's `[toolchain]` pin breaks newer Anchor CLIs.
 Anchor 0.32.1 writes the 0.30+ IDL format; Anchor TS clients older than 0.30 cannot read it from chain.
+Save the legacy IDL on chain first, for a rollback.
 
 ```bash
+~/.avm/bin/anchor-0.32.1 idl fetch -o previous-idl.json MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD
 ~/.avm/bin/anchor-0.32.1 idl write-buffer --filepath /tmp/marinade_finance.json MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD
 ~/.avm/bin/anchor-0.32.1 idl set-authority --program-id MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD --new-authority 42VJbDihcS81YJPbuhHnHgvo1ehu42j8VK9sNwrnAarR <IDL_BUFFER>
 ~/.avm/bin/anchor-0.32.1 idl set-buffer --print-only --buffer <IDL_BUFFER> MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD
@@ -133,5 +135,6 @@ The printed base64 instruction must list `42VJ…` as the signer; it goes into t
 ## 9. Rollback
 
 Before step 5, each signer keeps the running program, which is gone from chain after the upgrade: `solana program dump -u <RPC_URL> MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD previous.so`.
-To roll back, write `previous.so` to a buffer and upgrade as in steps 2–5; in step 4 each signer compares the buffer with their own dump, `scripts/verify-buffer.sh <BUFFER> previous.so`, since the v3 image cannot rebuild an older binary.
+To roll back, write `previous.so` to a buffer and upgrade as in steps 2–5; in step 4 each signer compares the buffer with their own dump, `bash scripts/verify-buffer.sh <BUFFER> previous.so`, since the v3 image cannot rebuild an older binary.
+The rollback keeps the step 7 IDL on chain; to restore `previous-idl.json`, repeat step 7 with the buffer written by `~/.avm/bin/anchor-0.27.0 idl write-buffer`, a pre-0.30 CLI.
 Once SIMD-0500 is active, a pre-v3 binary can no longer be deployed; the rollback is then to pause the program and fix forward.
