@@ -19,7 +19,8 @@ A transaction that matches no entry is refused. Before a wallet is asked to sign
 
 ## Install
 
-Node.js 20.19 or newer, and pnpm.
+Node.js 20.19 or newer, and pnpm 10 or 11. `pnpm-workspace.yaml` lists the dependencies whose install scripts are
+skipped (`allowBuilds`), which pnpm 11 otherwise refuses to install or run; `node-hid` loads its prebuilt binary.
 
 ```bash
 pnpm install
@@ -40,15 +41,24 @@ early.
 | Execute | the executor | `pnpm multisig execute --artifact multisig.json --transaction <TX> --signer <E keypair>` |
 
 - **Propose** creates one transaction account per entry, in order, and prints their addresses. They are also
-  written to `multisig-proposed.json`. The proposal counts as the proposer's approval.
+  written to `multisig-proposed.json`. The proposal counts as the proposer's approval. A rerun (after a Ledger
+  rejection, say) keeps the entries that file lists, each checked against the artifact, and proposes only the rest;
+  move the file away to propose anew.
 - **Check** prints the entry the transaction matches and each account, then the buffer's executable hash and who has
-  approved. Compare the hash with your own build of the commit.
+  approved. Compare the hash with your own build of the commit. For an executed upgrade, whose buffer is gone, it
+  prints the deployed program's executable hash instead.
 - **Execute** needs the threshold and E's signature: pass E's keypair, or its Ledger, with `--signer`.
   E pays the fees unless `--fee-payer` is set. After the upgrade, the tool checks that the deployed hash equals the
-  buffer's. Execute the entries in the order of `multisig.json`.
+  buffer's. Execute the entries in the order of `multisig.json`: `execute` refuses an entry while an earlier one
+  listed in `multisig-proposed.json` has not executed.
 - **Abort:** if the upgrade is not to happen, `propose --abort` creates the transaction that closes the buffer and
   returns its rent to the run's `refund-to`. E executes it too.
 
 Common options: `-u <rpc>` (default `https://api.mainnet-beta.solana.com`), and `--compute-unit-price <micro-lamports>`
-(default 50000). A wallet is a keypair file or a `usb://ledger[/<pubkey>][?key=<account>/<change>]` URL, as in the
-Solana CLI.
+(a non-negative integer, default 50000). A wallet is a keypair file or a
+`usb://ledger[/<pubkey>][?key=<account>/<change>]` URL, as in the Solana CLI.
+
+## Tests
+
+`pnpm typecheck` and `pnpm test` (the account layouts and instruction builders, without a validator) run in CI on
+changes to this directory.

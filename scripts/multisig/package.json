@@ -5,7 +5,8 @@
   "description": "Propose, check, approve and execute the multisig transactions of a liquid staking program upgrade",
   "scripts": {
     "multisig": "tsx src/multisig.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/multisig.test.ts"
   },
   "engines": {
     "node": ">=20.19"

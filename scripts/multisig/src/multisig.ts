@@ -1,8 +1,6 @@
-// Multisig transactions of a program upgrade, from the multisig.json artifact of the shared program-buffer
-// workflow (marinade-finance/.github). Owners propose and approve with a Ledger; the executor key E
-// executes. Every command checks the on-chain transaction against the artifact before it signs anything.
+// Multisig transactions of a program upgrade, checked against the program-buffer multisig.json
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { parseArgs } from 'node:util'
 
@@ -22,7 +20,8 @@ import {
 import type { Web3HardwareWallet } from '@marinade.finance/solana-hw-wallet'
 
 const BPF_LOADER_UPGRADEABLE = new PublicKey('BPFLoaderUpgradeab1e11111111111111111111111')
-const BPF_BUFFER_HEADER = 37
+const BPF_BUFFER_HEADER = 37 // u32 tag, Option<Pubkey> authority
+const BPF_PROGRAMDATA_HEADER = 45 // u32 tag, u64 slot, Option<Pubkey> authority
 
 export interface ArtifactAccount {
   pubkey: string
@@ -183,9 +182,7 @@ export function approveIx(
   })
 }
 
-/** The stored accounts as they are, except that the multisig signer signs inside the program, and the inner
- * program's account: execute_transaction invokes with exactly these. A stored signer stays a signer, so the
- * outer transaction needs its signature (that is how E binds the execution). */
+/** The stored accounts, the multisig signer signing inside the program; any other stored signer (E) signs outside */
 export function executeTransactionIx(
   multisigProgram: PublicKey,
   multisig: PublicKey,
@@ -257,8 +254,7 @@ async function loadSigner(pathOrUrl: string): Promise<Signer> {
 }
 
 class Chain {
-  /** The slot of the latest confirmation: later reads are served from at least it, so a lagging RPC node behind a
-   * load balancer cannot hide what this tool just landed. */
+  /** Reads at least at the last confirmed slot, so a lagging RPC node cannot hide what this tool landed */
   private minContextSlot = 0
 
   constructor(
@@ -379,11 +375,13 @@ async function checkMultisig(chain: Chain, artifact: Artifact): Promise<Multisig
 interface Checked {
   stored: MultisigTransaction
   entry: ArtifactEntry
+  group: 'transactions' | 'abort'
+  index: number
   multisig: MultisigAccount
   approvals: number
 }
 
-/** Fails unless the transaction account holds exactly one of the artifact's entries, not yet executed. */
+/** Fails unless the transaction account holds exactly one of the artifact's entries */
 async function checkTransaction(chain: Chain, artifact: Artifact, address: PublicKey, name?: string): Promise<Checked> {
   const multisig = await checkMultisig(chain, artifact)
   const account = await chain.data(address, 'multisig transaction')
@@ -415,14 +413,19 @@ async function checkTransaction(chain: Chain, artifact: Artifact, address: Publi
   )
   console.log(`  approvals ${approvals} of ${multisig.threshold} needed:`)
   multisig.owners.forEach((o, i) => console.log(`    ${stored.signers[i] ? 'x' : ' '} ${o.toBase58()}`))
-  // an executed upgrade closed its buffer
+  if (entry.name === 'upgrade' && stored.didExecute) {
+    // the buffer is gone: what the program runs now is the check left
+    const info = await chain.data(stored.accounts[0].pubkey, 'program data')
+    const deployed = executableHash(info.data.subarray(BPF_PROGRAMDATA_HEADER))
+    console.log(`  program data ${stored.accounts[0].pubkey.toBase58()}: deployed executable hash ${deployed}`)
+  }
   if (entry.name === 'upgrade' && !stored.didExecute) {
     const buffer = stored.accounts[2].pubkey
     const info = await chain.data(buffer, 'program buffer')
     if (!info.owner.equals(BPF_LOADER_UPGRADEABLE) || info.data.readUInt32LE(0) !== 1) {
       throw new Error(`${buffer.toBase58()} is not a program buffer`)
     }
-    const authority = info.data[4] === 1 ? new PublicKey(info.data.subarray(5, 37)).toBase58() : null
+    const authority = info.data[4] === 1 ? new PublicKey(info.data.subarray(5, BPF_BUFFER_HEADER)).toBase58() : null
     if (authority !== artifact.signer) {
       throw new Error(`buffer ${buffer.toBase58()} authority is ${authority}, not the multisig signer ${artifact.signer}`)
     }
@@ -430,7 +433,21 @@ async function checkTransaction(chain: Chain, artifact: Artifact, address: Publi
     console.log(`  buffer ${buffer.toBase58()}: authority ${authority}, executable hash ${hash}`)
   }
   console.log(`  executor ${artifact.executor}: required signer`)
-  return { stored, entry, multisig, approvals }
+  return { stored, entry, group: match.group, index: match.index, multisig, approvals }
+}
+
+interface Proposed {
+  name: string
+  transaction: string
+}
+
+function readProposed(path: string): Proposed[] {
+  if (!existsSync(path)) return []
+  const list = JSON.parse(readFileSync(path, 'utf8')) as Proposed[]
+  if (!Array.isArray(list) || list.some(p => typeof p.name !== 'string' || typeof p.transaction !== 'string')) {
+    throw new Error(`${path} is not a list of proposed transactions`)
+  }
+  return list
 }
 
 async function cmdPropose(chain: Chain, artifact: Artifact, opts: Options): Promise<void> {
@@ -444,9 +461,23 @@ async function cmdPropose(chain: Chain, artifact: Artifact, opts: Options): Prom
   const selected = group.filter(e => opts.name === undefined || e.name === opts.name)
   if (selected.length === 0) throw new Error(`nothing to propose${opts.name ? ` named ${opts.name}` : ''}`)
   const program = new PublicKey(artifact.multisig_program)
-  const proposed: { name: string; transaction: string }[] = []
   const out = opts.out ?? 'multisig-proposed.json'
+  const proposed = readProposed(out)
   for (const entry of selected) {
+    const earlier = proposed.find(p => p.name === entry.name)
+    if (earlier !== undefined) {
+      // a rerun after a partial failure keeps the account the owners may already approve
+      try {
+        await checkTransaction(chain, artifact, new PublicKey(earlier.transaction), entry.name)
+      } catch (e) {
+        throw new Error(
+          `${out} lists ${earlier.transaction} for ${entry.name}, which does not hold this artifact's entry ` +
+            `(${e instanceof Error ? e.message : String(e)}); move ${out} away to propose anew`,
+        )
+      }
+      console.log(`${entry.name}: already proposed as ${earlier.transaction}, kept`)
+      continue
+    }
     const transaction = Keypair.generate()
     const space = transactionAccountSize(entry, multisig.owners.length)
     const rent = await chain.connection.getMinimumBalanceForRentExemption(space)
@@ -466,12 +497,13 @@ async function cmdPropose(chain: Chain, artifact: Artifact, opts: Options): Prom
       [proposer],
       [transaction],
     )
-    // written after each confirmed proposal, so a later failure (a rejected signature, a check) keeps the ones made
+    // written after each confirmed proposal, so a rerun after a later failure keeps it
     proposed.push({ name: entry.name, transaction: transaction.publicKey.toBase58() })
     writeFileSync(out, JSON.stringify(proposed, null, 2) + '\n')
     await checkTransaction(chain, artifact, transaction.publicKey, entry.name)
   }
-  console.log(`proposed ${proposed.map(p => `${p.name} ${p.transaction}`).join(', ')}; written to ${out}`)
+  const listed = proposed.filter(p => selected.some(e => e.name === p.name))
+  console.log(`proposed ${listed.map(p => `${p.name} ${p.transaction}`).join(', ')}; listed in ${out}`)
 }
 
 async function cmdCheck(chain: Chain, artifact: Artifact, opts: Options): Promise<void> {
@@ -499,13 +531,30 @@ async function cmdApprove(chain: Chain, artifact: Artifact, opts: Options): Prom
   )
 }
 
+/** The entries before `index` in multisig.json must have executed: they are its execution order */
+async function checkEarlierExecuted(chain: Chain, artifact: Artifact, index: number, out: string): Promise<void> {
+  const proposed = readProposed(out)
+  for (const earlier of artifact.transactions.slice(0, index)) {
+    const listed = proposed.find(p => p.name === earlier.name)
+    if (listed === undefined) {
+      console.error(`WARNING: ${out} lists no ${earlier.name}; cannot check that it executed before this one`)
+      continue
+    }
+    const account = await chain.data(new PublicKey(listed.transaction), `multisig transaction ${earlier.name}`)
+    if (!decodeTransaction(account.data).didExecute) {
+      throw new Error(`execute ${earlier.name} (${listed.transaction}) first: multisig.json lists it earlier`)
+    }
+  }
+}
+
 async function cmdExecute(chain: Chain, artifact: Artifact, opts: Options): Promise<void> {
   const address = new PublicKey(required(opts.transaction, '--transaction'))
-  const { stored, entry, multisig, approvals } = await checkTransaction(chain, artifact, address, opts.name)
+  const { stored, entry, group, index, multisig, approvals } = await checkTransaction(chain, artifact, address, opts.name)
   if (stored.didExecute) throw new Error(`${address.toBase58()} is already executed`)
   if (BigInt(approvals) < multisig.threshold) {
     throw new Error(`${address.toBase58()} has ${approvals} approvals, ${multisig.threshold} are needed`)
   }
+  if (group === 'transactions') await checkEarlierExecuted(chain, artifact, index, opts.out ?? 'multisig-proposed.json')
   const signerKey = new PublicKey(artifact.signer)
   const needed = stored.accounts.filter(a => a.isSigner && !a.pubkey.equals(signerKey)).map(a => a.pubkey.toBase58())
   const signers: Signer[] = []
@@ -533,7 +582,7 @@ async function cmdExecute(chain: Chain, artifact: Artifact, opts: Options): Prom
   if (entry.name === 'upgrade' && before !== undefined) {
     const programData = stored.accounts[0].pubkey
     const info = await chain.data(programData, 'program data')
-    const deployed = executableHash(info.data.subarray(45))
+    const deployed = executableHash(info.data.subarray(BPF_PROGRAMDATA_HEADER))
     if (deployed !== before) throw new Error(`deployed hash ${deployed} differs from the buffer's ${before}`)
     console.log(`deployed hash ${deployed} equals the approved buffer's`)
   }
@@ -575,7 +624,8 @@ Options:
   --signer <usb://ledger|file>     signer the stored instruction requires (execute; repeatable)
   --fee-payer <usb://ledger|file>  pays the fees and rent (default: --keypair, or the first --signer)
   --abort                          propose the artifact's abort entries instead
-  --out <file>                     where propose writes the created addresses (default multisig-proposed.json)
+  --out <file>                     created addresses: propose resumes from it, execute checks the order with it
+                                   (default multisig-proposed.json)
   --compute-unit-price <micro>     priority fee (default 50000)
 `
 
@@ -603,7 +653,11 @@ export async function main(argv: string[]): Promise<void> {
     console.log(USAGE)
     return
   }
-  const chain = new Chain(new Connection(opts.url, 'confirmed'), Number(opts['compute-unit-price']))
+  const computeUnitPrice = Number(opts['compute-unit-price'])
+  if (!Number.isInteger(computeUnitPrice) || computeUnitPrice < 0) {
+    throw new Error('--compute-unit-price must be a non-negative integer')
+  }
+  const chain = new Chain(new Connection(opts.url, 'confirmed'), computeUnitPrice)
   const artifact = readArtifact(required(opts.artifact, '--artifact'))
   const commands: Record<string, (c: Chain, a: Artifact, o: Options) => Promise<void>> = {
     propose: cmdPropose,
