@@ -74,9 +74,8 @@ proposer's buffers, the Anchor IDL ones included, and returns its balance when a
 If `write` is rejected, or its approval expires, after the proposer was funded, nothing cleans up: run
 *Program buffer close* to return the proposer's balance.
 
-Both callers share the `program-buffer` concurrency group, and GitHub keeps one pending run per group: a newly queued
-run cancels the one already pending. Dispatch nothing while a close waits behind a run, or the close is cancelled and
-the buffers' rent stays with the proposer until the next close.
+Both callers share the `program-buffer` concurrency group with `queue: max`: a run or close dispatched while another is
+in progress waits its turn, up to 100 pending, instead of cancelling one already waiting.
 
 # Older audits & code reviews
 

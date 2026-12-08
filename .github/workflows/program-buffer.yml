@@ -26,6 +26,7 @@ permissions:
 concurrency:
   group: ${{ inputs.dry-run && format('program-buffer-dry-run-{0}', github.run_id) || 'program-buffer' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   program-buffer:

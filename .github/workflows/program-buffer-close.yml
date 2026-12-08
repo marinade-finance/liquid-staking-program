@@ -13,6 +13,7 @@ permissions:
 concurrency:
   group: program-buffer
   cancel-in-progress: false
+  queue: max
 
 jobs:
   close:
