@@ -67,6 +67,9 @@ gh workflow run program-buffer-close.yml -f refund-to=<WALLET>
 it as a signer, so once the owners approve, nothing executes without its signature. Keep the key until every
 transaction has executed, or the abort has.
 
+`-f deployed-ref=<TAG>` names the deployed release: the summary lists the commits and files changed from it to `ref`.
+Without it, the commit of the program's verified-build record is used when it names this repository.
+
 A dry run builds and compares with mainnet only. A full run then waits for two approvals: `write`, once the proposer
 holds what the plan job prints, and `handoff`, which gives the program buffer to the multisig signer and the IDL
 buffers to the IDL governance (the run's summary then lists the multisig transactions and the IDL proposal). To stop
