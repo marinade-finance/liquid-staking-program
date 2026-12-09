@@ -136,5 +136,5 @@ The printed base64 instruction must list `42VJ…` as the signer; it goes into t
 
 Before step 5, each signer keeps the running program, which is gone from chain after the upgrade: `solana program dump -u <RPC_URL> MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD previous.so`.
 To roll back, write `previous.so` to a buffer and upgrade as in steps 2–5; in step 4 each signer compares the buffer with their own dump, `bash scripts/verify-buffer.sh <BUFFER> previous.so`, since the v3 image cannot rebuild an older binary.
-The rollback keeps the step 7 IDL on chain; to restore `previous-idl.json`, repeat step 7 with the buffer written by `~/.avm/bin/anchor-0.27.0 idl write-buffer`, a pre-0.30 CLI.
+The rollback keeps the step 7 IDL on chain; to restore the legacy IDL, run the last three commands of step 7 with `~/.avm/bin/anchor-0.27.0 idl write-buffer --filepath previous-idl.json`, a pre-0.30 CLI; skip its `idl fetch`, which would overwrite `previous-idl.json`.
 Once SIMD-0500 is active, a pre-v3 binary can no longer be deployed; the rollback is then to pause the program and fix forward.
