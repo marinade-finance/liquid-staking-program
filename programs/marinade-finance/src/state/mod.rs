@@ -76,10 +76,8 @@ pub struct State {
     pub pause_authority: Pubkey,
     pub paused: bool,
 
-    // delayed unstake account fee
-    // to avoid economic attacks this value should not be zero
-    // (this is required because tickets are ready at the end of the epoch)
-    // preferred value is one epoch rewards
+    // delayed unstake fee: unused since order_unstake was removed (nothing reads it, so tuning it via
+    // config_marinade has no effect); kept for the account layout
     pub delayed_unstake_fee: FeeCents,
 
     // withdraw stake account fee

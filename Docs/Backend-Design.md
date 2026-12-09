@@ -134,7 +134,7 @@ Status: Draft
 
 ### Action: Delayed Unstake
 
-> **Deprecated:** the `order_unstake` instruction has been removed; new delayed-unstake tickets can no longer be created. To unstake without the liquidity pool, use `withdraw_stake_account`. That instruction works only while the admin-set `withdraw_stake_account_enabled` flag is on; otherwise it fails with `WithdrawStakeAccountIsNotEnabled`. `claim` remains available so outstanding tickets can still be redeemed. The section below describes the original design.
+> **Deprecated:** the `order_unstake` instruction has been removed; new delayed-unstake tickets can no longer be created. To unstake without the liquidity pool, use `withdraw_stake_account`. That instruction works only while the admin-set `withdraw_stake_account_enabled` flag is on; otherwise it fails with `WithdrawStakeAccountIsNotEnabled`. It returns a stake account and needs both the withdrawn amount (after the fee) and the remainder left in the source stake account to be at least `stake_system.min_stake`, so a holder whose mSOL is worth less than `min_stake` can only unstake through `liquid_unstake`. `claim` remains available so outstanding tickets can still be redeemed. The section below describes the original design.
 
 Key business objective: **We should try to provide the user their SOL as soon as possible. **
 
