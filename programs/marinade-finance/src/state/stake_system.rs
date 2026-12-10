@@ -113,9 +113,9 @@ pub struct StakeSystem {
 
     /// set by admin, how much slots before the end of the epoch, stake-delta can start
     pub slots_for_stake_delta: u64,
-    /// Marks the start of stake-delta operations, meaning that if somebody starts a delayed-unstake ticket
-    /// after this var is set with epoch_num the ticket will have epoch_created = current_epoch+1
-    /// (the user must wait one more epoch, because their unstake-delta will be execute in this epoch)
+    /// Epoch of the last stake-delta run (set by stake_reserve and deactivate_stake). Its only reader was the
+    /// removed order_unstake (tickets ordered after the run got epoch_created = current_epoch+1); now
+    /// write-only, kept for the account layout.
     pub last_stake_delta_epoch: u64,
     pub min_stake: u64, // Minimal stake account delegation
     /// can be set by validator-manager-auth to allow a second run of stake-delta to stake late stakers in the last minute of the epoch

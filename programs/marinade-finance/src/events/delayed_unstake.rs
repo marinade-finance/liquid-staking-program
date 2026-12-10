@@ -13,6 +13,7 @@ pub struct ClaimEvent {
     pub amount: u64,
 }
 
+/// No longer emitted: `order_unstake` was removed. Kept in the IDL so historical events still decode.
 #[event]
 pub struct OrderUnstakeEvent {
     pub state: Pubkey,
