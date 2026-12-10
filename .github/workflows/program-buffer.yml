@@ -1,0 +1,53 @@
+name: Program buffer
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, tag or branch to build
+        required: true
+        default: main
+      dry-run:
+        description: Build and compare with mainnet only
+        type: boolean
+        default: true
+      refund-to:
+        description: Wallet that funds the proposer and gets every refund (required unless dry run)
+        required: false
+        default: ''
+      executor:
+        description: Public key of this release's executor key E, the only key that can execute the upgrade (required unless dry run)
+        required: false
+        default: ''
+      deployed-ref:
+        description: Commit, tag or branch of the deployed release; the summary lists the changes from it (default the verified-build record's commit)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ inputs.dry-run && format('program-buffer-dry-run-{0}', github.run_id) || 'program-buffer' }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  program-buffer:
+    uses: marinade-finance/.github/.github/workflows/program-buffer.yml@21a73a57d9208bb6e0cbb64fbad4650be5139dab
+    secrets: inherit
+    with:
+      ref: ${{ inputs.ref }}
+      dry-run: ${{ inputs.dry-run }}
+      refund-to: ${{ inputs.refund-to }}
+      executor: ${{ inputs.executor }}
+      deployed-ref: ${{ inputs.deployed-ref }}
+      program-id: MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD
+      multisig: magrsHFQxkkioAy45VWnZnFBBdKVdy2ZiRoRGYT9Wed
+      idl-governance: M5Fg6GipNvPzWgXNr5wj1EDcp8GB9J53cgyE7YGYLbL
+      proposer: cLxRJqvvNXqC4ifgdbTvrHP1omigaJnV8yDd6B3z8MQ
+      library-name: marinade_finance
+      idl: anchor
+      idl-account: anchor
+      base-image: solanafoundation/solana-verifiable-build:3.1.12
+      verified-build: true

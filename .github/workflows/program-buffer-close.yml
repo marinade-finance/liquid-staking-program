@@ -1,0 +1,25 @@
+name: Program buffer close
+
+on:
+  workflow_dispatch:
+    inputs:
+      refund-to:
+        description: Wallet that gets the rent and the proposer's balance
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: program-buffer
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  close:
+    uses: marinade-finance/.github/.github/workflows/program-buffer-close.yml@21a73a57d9208bb6e0cbb64fbad4650be5139dab
+    secrets: inherit
+    with:
+      refund-to: ${{ inputs.refund-to }}
+      proposer: cLxRJqvvNXqC4ifgdbTvrHP1omigaJnV8yDd6B3z8MQ
+      program-id: MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD
