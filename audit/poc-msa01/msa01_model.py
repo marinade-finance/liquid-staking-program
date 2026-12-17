@@ -424,6 +424,70 @@ print("  large attacker position (A=10^6, dead=1000, v=1 SOL, worst-ish D):")
 r = partial_theft_scan(10**6, 5 * 10**8, 10**9, dead=1000)
 print(f"  -> {r}")
 
+banner("TINY-SCALE ATTACK: v=1 lamport (verified: NO per-side minimum in remove_liquidity)")
+r = attack_fresh_pool(v=1, D=1)
+print(f"  A=1, D=1, v=1: k_v={r['C_victim_shares']} victim_loss={r.get('D_victim_loss')} "
+      f"attacker_profit={r.get('D_attacker_profit')}")
+print("  NOTE (source-verified): MAX_WITHDRAW_ATOM (0.1 SOL) is ONLY a config-side upper")
+print("  bound on min_withdraw (config_marinade.rs:122-127); remove_liquidity has NO")
+print("  per-side minimum -> attack works at ANY victim size >= 1 lamport")
+
+banner("min_withdraw BOUNDARY (sum-of-legs check, remove_liquidity.rs:103-107)")
+p = Pool(min_withdraw=5)
+p.add_liquidity(10)
+try:
+    p.remove_liquidity(1)   # sol_out = floor(1*10/10) = 1  -> 1 < 5
+except Exception as e:
+    print(f"  withdraw sum=1 with min_withdraw=5: {e}")
+p2 = Pool(min_withdraw=5)
+p2.add_liquidity(10)
+out = p2.remove_liquidity(5)   # sol_out=5 -> passes exactly
+print(f"  withdraw sum=5 with min_withdraw=5: OK sol_out={out[0]} (boundary inclusive: >=")
+p3 = Pool()  # min_withdraw=1 default
+p3.add_liquidity(1_000_000)
+try:
+    p3.remove_liquidity(1)   # sol_out=0 -> 0 < 1
+except Exception as e:
+    print(f"  dust withdraw (sol_out=0) with min_withdraw=1: {e}")
+
+banner("OVERFLOW EDGE: T=1 with huge S -> shares = v*S may exceed u64 (CalculationFailure)")
+p = Pool()
+p.add_liquidity(1)
+p.lp_mint_supply = 10**18; p.lp_supply_virtual = 10**18   # synthetic huge supply, T=1 (sol_leg=R+1)
+try:
+    s, _ = p.add_liquidity(10**10)
+    print(f"  v=1e10, S=1e18, T=1 -> shares={s} (no overflow?)")
+except OverflowError as e:
+    print(f"  v=1e10, S=1e18, T=1 -> {e}  (deposit REVERTS; edge-case DoS only)")
+print("  note: u128 intermediate absorbs v*S, but u64::try_from of the quotient fails [calc.rs:15-16]")
+
+banner("FUZZ (seeded): partial-theft magnitude over random states")
+import random
+random.seed(42)
+worst_frac, worst_case = 0.0, None
+checked = 0
+for _ in range(200000):
+    S = random.randint(1, 10**6)
+    v = random.randint(1, 10**6)
+    D = random.randint(0, 10**9)
+    # sole-LP attacker: first deposit S (S shares at 1:1), donate D, victim v
+    T2 = S + D
+    k = (v * S) // T2
+    if k == 0:
+        continue
+    got = (S * (T2 + v)) // (S + k)          # attacker withdraws all S shares
+    victim_val = (k * (T2 + v)) // (S + k)   # victim residual value
+    loss = v - victim_val
+    profit = got - (S + D)
+    if v > 0 and loss / v > worst_frac:
+        worst_frac, worst_case = loss / v, (S, v, D, k, loss, profit)
+    checked += 1
+print(f"  checked {checked} random (S,v,D) with k>=1")
+print(f"  worst victim loss fraction (k>=1, sole-LP attacker): {worst_frac:.4%}")
+print(f"  worst case (S,v,D,k,loss,attacker_profit): {worst_case}")
+print("  analytic bound: loss < v/2 for k=1 at T2 -> vS/2+  (R1 min-shares does NOT prevent this)")
+print("  (for k==0 the loss is 100% by construction - the zero-share case proven above)")
+
 banner("ROUNDING DIRECTION CHECKS (protocol-favourable?)")
 print(f"  proportional(10, 1, 3) = {proportional(10, 1, 3)}  (floor)")
 print(f"  proportional(10, 3, 3) = {proportional(10, 3, 3)}")

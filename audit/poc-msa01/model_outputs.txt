@@ -160,6 +160,35 @@ MODEL OUTPUT — REMEDIATION R3: dead shares (MINIMUM_LIQUIDITY=1000 locked on f
   -> {'victim_shares': 1998003, 'victim_loss': 166, 'attacker_profit': -500334, 'note': ''}
 
 ==============================================================================
+MODEL OUTPUT — TINY-SCALE ATTACK: v=1 lamport (verified: NO per-side minimum in remove_liquidity)
+==============================================================================
+  A=1, D=1, v=1: k_v=0 victim_loss=1 attacker_profit=1
+  NOTE (source-verified): MAX_WITHDRAW_ATOM (0.1 SOL) is ONLY a config-side upper
+  bound on min_withdraw (config_marinade.rs:122-127); remove_liquidity has NO
+  per-side minimum -> attack works at ANY victim size >= 1 lamport
+
+==============================================================================
+MODEL OUTPUT — min_withdraw BOUNDARY (sum-of-legs check, remove_liquidity.rs:103-107)
+==============================================================================
+  withdraw sum=1 with min_withdraw=5: WithdrawAmountIsTooLow(1)
+  withdraw sum=5 with min_withdraw=5: OK sol_out=5 (boundary inclusive: >=
+
+==============================================================================
+MODEL OUTPUT — OVERFLOW EDGE: T=1 with huge S -> shares = v*S may exceed u64 (CalculationFailure)
+==============================================================================
+  v=1e10, S=1e18, T=1 -> CalculationFailure  (deposit REVERTS; edge-case DoS only)
+  note: u128 intermediate absorbs v*S, but u64::try_from of the quotient fails [calc.rs:15-16]
+
+==============================================================================
+MODEL OUTPUT — FUZZ (seeded): partial-theft magnitude over random states
+==============================================================================
+  checked 199147 random (S,v,D) with k>=1
+  worst victim loss fraction (k>=1, sole-LP attacker): 49.9723%
+  worst case (S,v,D,k,loss,attacker_profit): (133914, 14456, 968435444, 1, 7224, 7223)
+  analytic bound: loss < v/2 for k=1 at T2 -> vS/2+  (R1 min-shares does NOT prevent this)
+  (for k==0 the loss is 100% by construction - the zero-share case proven above)
+
+==============================================================================
 MODEL OUTPUT — ROUNDING DIRECTION CHECKS (protocol-favourable?)
 ==============================================================================
   proportional(10, 1, 3) = 3  (floor)

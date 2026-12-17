@@ -13,10 +13,10 @@
 
 ## ۱. خلاصه مدیریتی (Executive Summary)
 
-1. **مسیر آسیب‌پذیری در کد واقعی وجود دارد و کامل بازسازی شد.** در `add_liquidity`، تعداد سهم‌های صادرشده با `shares_from_value(lamports, total_liq_pool_value, lp_supply)` محاسبه می‌شود (`add_liquidity.rs:114`) که برای `lp_supply > 0` برابر `floor(v·S/T)` است (`calc.rs:24-31`). **هیچ بررسی `shares_for_user >= 1` وجود ندارد** و `mint_to(shares_for_user)` در خط ۱۴۷ فراخوانی می‌شود. چون `liq_pool_sol_leg_pda` یک `SystemAccount` است (`add_liquidity.rs:26`)، **هر کسی می‌تواند با یک انتقال ساده System Program SOL مستقیماً به آن واریز کند (donation)** و مقدار `total_liq_pool_value` را باد کند (`add_liquidity.rs:103-105`). نتیجه: مهاجمی که سهم‌های اولیه را دارد، با donation بالای آستانه، سهمِ صفرشده (صفر LP) برای قربانی mint می‌شود و مهاجم با `remove_liquidity` کل مبلغ قربانی را برمی‌دارد.
+1. **مسیر آسیب‌پذیری در کد واقعی وجود دارد و کامل بازسازی شد.** در `add_liquidity`، تعداد سهم‌های صادرشده با `shares_from_value(lamports, total_liq_pool_value, lp_supply)` محاسبه می‌شود (`add_liquidity.rs:114`) که برای `lp_supply > 0` برابر `floor(v·S/T)` است (`calc.rs:24-31`). **هیچ بررسی `shares_for_user >= 1` وجود ندارد** و `mint_to(shares_for_user)` در خط ۱۴۷ فراخوانی می‌شود. چون `liq_pool_sol_leg_pda` یک `SystemAccount` است (`add_liquidity.rs:44`)، **هر کسی می‌تواند با یک انتقال ساده System Program SOL مستقیماً به آن واریز کند (donation)** و مقدار `total_liq_pool_value` را باد کند (`add_liquidity.rs:103-105`). نتیجه: مهاجمی که سهم‌های اولیه را دارد، با donation بالای آستانه، سهمِ صفرشده (صفر LP) برای قربانی mint می‌شود و مهاجم با `remove_liquidity` کل مبلغ قربانی را برمی‌دارد.
 2. **`mint_to(0)` عملاً موفق است.** این نکته از **سورس واقعی نسخه دقیق وابستگی‌ها** تأیید شد (نه از حافظه): `spl-token v7.0.0` (همان نسخه resolved در `Cargo.lock` پروژه) در `processor.rs:562-565` شاخه `if amount == 0` را صریحاً مجاز می‌کند؛ `anchor-spl v0.31.1` (`spl/src/token.rs:59-77`) فقط یک CPI wrapper نازک است و `spl_token::instruction::mint_to` (`instruction.rs:1087-1114`) هیچ بررسی مثبت‌بودن مقدار ندارد. یعنی کل زنجیره mint_to(0) **بدون هیچ مانعی** است.
 3. **ریاضیات دقیق (نه تقریبی) اثبات می‌کند**: برای استخر تازه با `A=1` lamport سهم اولیه، هر donation با `D ≥ v` باعث `shares_for_user = 0` برای قربانیِ `v` می‌شود؛ و چون مهاجم تنها LP است، **donation به‌طور کامل به او بازگردانده می‌شود** (هزینه واقعی حمله فقط کارمزد تراکنش است). خروجی مدل (شبیه‌سازی حساب صحیح دقیق، بخش ۷): زیان قربانی = ۱۰ SOL و سود مهاجم = ۱۰ SOL در پایه‌ترین سناریو — بدون حتی یک lamport انحراف.
-4. **ناکافی بودن رفعِ حداقل-سهم اثبات شد**: `require_gte!(shares_for_user, 1)` سرقتِ «سهم صفر» را می‌بندد اما **سرقت جزئیِ Rounding تا ~۲۴٪ مبلغ قربانی** باقی می‌ماند (مدل: بدترین حالت D=50 از v=100 → زیان ۲۴). دو رفع ریشه‌ای (سهم‌های مجازی OZ و سهم‌های قفل‌شده اولیه/dead shares) در مدل **کاملاً غیرسودمند** می‌شوند (سود مهاجم ≤ ۱- lamport در همه نقاط).
+4. **ناکافی بودن رفعِ حداقل-سهم اثبات شد**: `require_gte!(shares_for_user, 1)` سرقتِ «سهم صفر» را می‌بندد اما **سرقت جزئیِ Rounding تا ~۵۰٪ مبلغ قربانی** باقی می‌ماند (مدل: ۲۴٪ در `S=1`؛ فاز ۲۰۰هزارحالتی بدترین کسر را **۴۹.۹۷٪** یافت — bound تحلیلی: `loss < v/2` برای `k=1`). دو رفع ریشه‌ای (سهم‌های مجازی OZ و سهم‌های قفل‌شده اولیه/dead shares) در مدل **کاملاً غیرسودمند** می‌شوند (سود مهاجم ≤ ۱- lamport در همه نقاط).
 5. **عملیاتی‌سازی در عمل**: حمله کامل «سهم صفر» فقط برای مهاجمِ **تنها-LP (تقریباً مالک ۱۰۰٪ سهم‌ها)** سودمند است؛ در استخر بالغ با LPهای دیگر، donation به دیگران نشت می‌کند (مدل: مالکیت ۵۰٪ → زیان ~۵۰ SOL در برابر سرقت ۰.۰۰۰۱ SOL). بنابراین برای استخر اصلی Marinade روی Mainnet (بالغ از ۲۰۲۱) عملاً غیرقابل‌بهره‌برداری است، اما برای **هر استخر تازه/کوچک/تازه‌ساخته (شامل deploymentهای جدید، forkها و استخرهای مشتق از همین کد)** کاملاً عملی است — دقیقاً همان الگوی معروف first-depositor در DeFi. همچنین ناقضِ invariant مستندشده در `Docs/Backend-Design.md` («ارزش LP هرگز کاهش نمی‌یابد») است.
 6. **محدودیت محیط (دلیل BLOCKED)**: در این sandbox هیچ `cargo`/`rustc`/`solana-test-validator`/`anchor` وجود ندارد؛ `crates.io`، `static.rust-lang.org` و `release-assets.githubusercontent.com` (محل دانلود assetهای release) همگی شبکه-مسدود هستند؛ بنابراین نه ابزار SBF قابل نصب است و نه حتی یک باینری `solana-test-validator` قابل دانلود — و از آنجا که `marinade_finance.so` برای کامیت هدف در هیچ release/CI artifact موجود نیست، **ساخت/استقرار برنامه هدف ناممکن است**. طبق قانون صداقت، «اعتبارسنجی اجرایی» متوقف و وضعیت `BLOCKED — ENVIRONMENT / TOOLCHAIN` گزارش شد. تلاش‌ها و خروجی‌های واقعی در بخش‌های ۵–۷ آمده است.
 
@@ -28,12 +28,12 @@
 
 | # | مفهوم | مکان دقیق |
 |---|-------|-----------|
-| S1 | مقداردهی اولیه `lp_supply = 0` | `programs/marinade-finance/src/instructions/admin/initialize.rs:277` |
+| S1 | مقداردهی اولیه `lp_supply = 0` | `programs/marinade-finance/src/instructions/admin/initialize.rs:281` |
 | S2 | مقداردهی اولیه `liquidity_sol_cap = u64::MAX` | `initialize.rs:283` |
 | S3 | `min_deposit = 1` (config ورودی admin) | `initialize.rs:183` |
 | S4 | `min_withdraw = 1` (config ورودی admin) | `initialize.rs:184` |
-| S5 | شارژ اولیه `liq_pool_sol_leg_pda` با `R = rent.minimum_balance(165)` (دقیقاً ۲٬۰۳۹٬۲۸۰ lamport) | `initialize.rs:365-373` |
-| S6 | `liq_pool_sol_leg_pda: SystemAccount` — یعنی تحت مالکیت System Program و **هرکس می‌تواند مستقیم SOL واریز کند** | `instructions/liq_pool/add_liquidity.rs:26` |
+| S5 | محاسبه `rent_exempt_for_token_acc = rent.minimum_balance(Account::LEN=165)` = ۲٬۰۳۹٬۲۸۰ lamport و شرط `check_sol_leg` که sol leg باید **دقیقاً** با همین مبلغ از قبل شارژ شده باشد | `initialize.rs:144, 159, 239-243` |
+| S6 | `liq_pool_sol_leg_pda: SystemAccount` — یعنی تحت مالکیت System Program و **هرکس می‌تواند مستقیم SOL واریز کند** | `instructions/liq_pool/add_liquidity.rs:44` |
 | S7 | `require_gte!(lamports, min_deposit)` تنها گارد ورود | `add_liquidity.rs:66-71` |
 | S8 | فراخوانی `check_liquidity_cap(lamports, sol_leg.lamports())` | `add_liquidity.rs:81` |
 | S9 | همگام‌سازی `lp_supply = lp_mint.supply` اگر `supply > lp_supply` | `add_liquidity.rs:85-92` |
@@ -46,7 +46,7 @@
 | S16 | `check_liquidity_cap`: `require_lte!(sol_leg_balance + transfering_lamports, liquidity_sol_cap)` — فقط در `add_liquidity` | `state/liq_pool.rs:87-97` |
 | S17 | خروج: `sol_out = proportional(tokens, sol_leg−R, lp_supply)`، `msol_out = proportional(tokens, msol_leg, lp_supply)` | `instructions/liq_pool/remove_liquidity.rs:92-100` |
 | S18 | گارد `min_withdraw` روی `sol_out + msol_to_sol(msol_out)` | `remove_liquidity.rs:104-105` |
-| S19 | ممنوعیت خروج تک‌طرفه: `require_gte!(..., MAX_WITHDRAW_ATOM=0.1 SOL)` برای هر پایه | `remove_liquidity.rs:83-88, 122-127` |
+| S19 | `MAX_WITHDRAW_ATOM = 0.1 SOL` **فقط** سقفِ تنظیم `min_withdraw` توسط admin است (`require_lte!(min_withdraw, MAX_WITHDRAW_ATOM, MinWithdrawIsTooHigh)`) — **هیچ محدودیت تک‌پایه‌ای در `remove_liquidity` وجود ندارد** | `state/mod.rs:114` + `instructions/admin/config_marinade.rs:122-127` (و نه `remove_liquidity.rs`) |
 | S20 | همگام‌سازی نامتقارن `lp_supply` در خروج (کمینه‌سازی؛ کامنت داخلی "bug found") | `remove_liquidity.rs:81-88` |
 | S21 | `msol_to_sol = value_from_shares(amount, total_virtual_staked, msol_supply)` | `state/mod.rs:252-259` |
 | S22 | ممنوعیت `lp_mint.supply == 0` در `deposit` (ولی نه در add/remove Liquidity) | `instructions/deposit.rs:157-161` |
@@ -76,7 +76,7 @@
   - در `add_liquidity`: اگر `lp_mint.supply > lp_supply` → `lp_supply = lp_mint.supply` (`add_liquidity.rs:85-92`)
   - در `remove_liquidity`: فقط اگر `lp_mint.supply ≤ lp_supply` → `lp_supply = lp_mint.supply` (`remove_liquidity.rs:81-88`)؛ حالت `supply > virtual` عمداً به‌روز نمی‌شود (کامنت داخلی "bug found") — انحراف جزئی در مخرج برای بازخرید، در جهت محافظه‌کارانه.
 - **سقف نقدینگی (`liquidity_sol_cap`)**: فقط در `add_liquidity`: `sol_leg_balance + lamports ≤ liquidity_sol_cap` (`liq_pool.rs:87-97`). **دونیت‌ها (انتقال System) و `deposit` (که واریزی را به پای SOL تبدیل می‌کند — `deposit.rs:136-140`) از این گارد عبور می‌کنند**.
-- **min_deposit / min_withdraw**: `min_deposit` فقط روی مبلغ ورودی است (`add_liquidity.rs:70`) — نه روی سهم خروجی؛ `min_withdraw` روی `sol_out + msol_to_sol(msol_out)` (`remove_liquidity.rs:104-105`) و محدودیت تک‌پایه `MAX_WITHDRAW_ATOM = 0.1 SOL` (`remove_liquidity.rs:83-88`) هر خروج کوچک تک‌طرفه را ناممکن می‌کند.
+- **min_deposit / min_withdraw**: `min_deposit` فقط روی مبلغ ورودی است (`add_liquidity.rs:70`) — نه روی سهم خروجی؛ `min_withdraw` روی `sol_out + msol_to_sol(msol_out)` (`remove_liquidity.rs:103-107`) اعمال می‌شود. **نکته اصلاحی مهم**: `MAX_WITHDRAW_ATOM = 0.1 SOL` (S19) هیچ محدودیتی بر خروج ندارد — فقط سقفِ تنظیمِ admin برای `min_withdraw` است؛ یعنی خروج‌ها هیچ حداقل تک‌پایه‌ای ندارند و حمله حتی در مقیاس ۱ lamport هم اجرا می‌شود (مدل: `A=1, D=1, v=1 → profit=1`).
 - **تقسیم کف و سرریز**: تمام ضرب‌ها در u128 و تقسیم کف؛ `u64::try_from` → `CalculationFailure` هنگام سرریز (`calc.rs:15-16`)؛ جمع‌های u64 در `check_liquidity_cap` با `overflow-checks=true` (پروفایل release) هنگام سرریز panic می‌کنند (S26).
 
 ### ۳-۲. اثبات دقیق حمله «سهم صفر» (first-depositor)
@@ -90,14 +90,14 @@
    - تراکنش قربانی **موفق** است (هیچ بررسی مانع نیست — S7 فقط مبلغ را چک می‌کند؛ `mint_to(0)` مجاز است — S23–S25). مبلغ `v` کاملاً به `sol_leg` می‌رود و **هیچ سهمی به قربانی داده نمی‌شود**.
 4. مهاجم `remove_liquidity(1)`:
    - `sol_out = ⌊1·(R+A+D+v−R)/1⌋ = A+D+v`، `msol_out = 0` (S17)
-   - گاردهای `min_withdraw` (S18) و تک‌پایه (S19) پاس می‌شوند (`A+D+v ≥ 1` و بزرگ‌تر از ۰.۱ SOL وقتی v بزرگ است؛ برای vهای کوچک‌تر از ۰.۱ SOL هم `min_withdraw` مشکلی ایجاد نمی‌کند).
+   - تنها گارد خروج، `min_withdraw` روی مجموع (`remove_liquidity.rs:103-107`) است — برای `A+D+v ≥ 1` (پیش‌فرض `min_withdraw=1`) همیشه پاس می‌شود؛ **هیچ حداقل تک‌پایه‌ای وجود ندارد** (S19 اصلاح‌شده) — پس حمله در هر مقیاسی از `v ≥ 1` lamport ممکن است.
    - **سود خالص مهاجم = `(A+D+v) − (A+D) = v`**؛ یعنی دقیقاً کل سپرده قربانی. donation کاملاً بازگردانده شد — هزینه واقعی = فقط کارمزد تراکنش (~۵٬۰۰۰ lamport).
 
 **نتیجه ریاضی**: برای هر `v` دلخواه، با `A=1` و `D=v`، زیان قربانی = سود مهاجم = `v` با صفر انحراف (بدون هیچ تقریب). این نتیجه در خروجی مدل نیز عیناً تکرار شد (بخش ۷، TEST A–D).
 
 ### ۳-۳. سرقت جزئی (زیر آستانه سهم صفر)
 
-حتی وقتی `k_V ≥ 1`، کف‌کردن می‌تواند بخشی از سپرده را به دارندگان سهم موجود برساند. برای `A=S=1` و `k_V=1`: زیان قربانی = `v − ⌊(T+v)/2⌋` که در `D ≈ v/2` به **~۲۵٪ سپرده** می‌رسد (مدل: `D=5e9, v=1e10 → loss=2,499,999,999`). این سرقت جزئی حتی توسط رفعِ «حداقل یک سهم» هم مسدود **نمی‌شود** (بخش ۱۱).
+حتی وقتی `k_V ≥ 1`، کف‌کردن می‌تواند بخشی از سپرده را به دارندگان سهم موجود برساند. برای `A=S=1` و `k_V=1`: زیان قربانی = `v − ⌊(T+v)/2⌋` که در `D ≈ v/2` به **~۲۵٪ سپرده** می‌رسد (مدل: `D=5e9, v=1e10 → loss=2,499,999,999`). bound کلی (اثبات‌شده تحلیلی + فاز مدل): برای `k_V=1` و `T → vS/2⁺`، زیان به **`v/2`** نزدیک می‌شود (فاز: ۴۹.۹۷٪ در `S=133914`) — یعنی سرقت جزئی می‌تواند تا **نیمی** از سپرده قربانی باشد. این سرقت جزئی حتی توسط رفعِ «حداقل یک سهم» هم مسدود **نمی‌شود** (بخش ۱۱).
 
 ### ۳-۴. اثر donation روی بقیه سیستم
 
@@ -111,6 +111,7 @@
 ### A. استخر تازه (fresh pool)
 - وضعیت اولیه واقعی پس از `initialize`: `lp_supply=0` (S1)، `lp_mint.supply=0`، `sol_leg=R=2,039,280` (S5)، `min_deposit=1` (S3)، `min_withdraw=1` (S4)، `liquidity_sol_cap=u64::MAX` (S2)، `msol_leg=0`.
 - اولین سپرده حتی ۱ lamport: مجاز (`min_deposit=1`) و ۱:۱ سهم می‌گیرد. **«اولین سپرده‌گذارِ تنها» لازم نیست — کافی است مهاجم عملاً تنها (یا غالب‌ترین) دارنده سهم باشد**؛ در استخر تازه با `A=1` این برقرار است.
+- **مقیاس حمله**: چون `remove_liquidity` هیچ حداقل تک‌پایه‌ای ندارد (S19)، حمله در هر مقیاسی از `v ≥ 1` lamport اجرا می‌شود (مدل: `A=1,D=1,v=1 → profit=1`)؛ برخلاف تصور رایج، حداقل ۰.۱ SOL لازم نیست.
 - نکته جانبی (مدل): اگر **قبل** از اولین سپرده donation شود، اولین سپرده‌گذار آن donation را می‌برد (`shares_from_value` وقتی `S=0` مقدار T را نادیده می‌گیرد) — مدل: `add(1)` بعد از `donate(12345) → shares=1` و کل ۱۲۳۴۵ مال او می‌شود. این «donation grab» معصومانه نیست ولی برای مهاجم اول، حمله اصلی (بند ۳-۲) قدرتمندتر است.
 
 ### B. استخر موجود (existing pool)
@@ -231,10 +232,22 @@ victim shares=0  victim_loss=100000  attacker_profit=600000   # = v + ارزش m
 
 **مالکیت ۵۰٪ (استخر موجود)**: `victim shares=0, victim_loss=100000, attacker_profit=-49999450001` — حمله زیان‌ده.
 
+**مرزهای تکمیلی (اجرای دوم مدل — property/boundary)**:
+
+```
+TINY-SCALE: A=1, D=1, v=1 -> k_v=0, victim_loss=1, attacker_profit=1    # حمله در مقیاس 1 lamport
+min_withdraw=5: withdraw sum=1 -> WithdrawAmountIsTooLow(1)؛ sum=5 -> OK (مرز شاملِ >=)
+OVERFLOW EDGE: v=1e10, S=1e18, T=1 -> CalculationFailure               # سپرده revert می‌شود (DoS لبه‌ای)
+FUZZ (seeded, 199147 حالت با k>=1):
+  بدترین کسر زیان قربانی (k>=1، مهاجم تک-LP) = 49.9723%
+  worst case (S,v,D,k,loss,profit) = (133914, 14456, 968435444, 1, 7224, 7223)
+  bound تحلیلی: loss < v/2 برای k=1 در T2 -> vS/2+   (رفع R1 این را نمی‌بندد)
+```
+
 **رفع‌ها (چکیده — بخش ۱۱ کامل)**:
 
 ```
-R1 (require shares>=1): worst profit = 24/100 lamport در D=50  => ~24% سرقت جزئی باقی می‌ماند
+R1 (require shares>=1): worst profit = 24/100 lamport در D=50 (S=1)؛ اما bound کلی سرقت جزئی = ~50% (فاز) -> ناکافی
 R2 (OZ virtual offset=10^6): در همه Dها profit ≤ -1؛ زیان قربانی ≤ 1 lamport؛ round-trip عادی = 1 lamport ضرر
 R3 (dead shares): dead ∈ {1,2,10,1000} → worst profit = -1 (هرگز سودمند نیست)
 ```
@@ -312,7 +325,7 @@ D_max = C − R − A − v        (شرط موفقیت تراکنش قربان�
 
 ### R1. `require_gte!(shares_for_user, 1)` در `add_liquidity`
 - **حمله سهم-صفر را می‌بندد؟** بله — تراکنش قربانی با خطا برمی‌گردد و سپرده‌اش در امان می‌ماند (مدل: `D=v → 'R1 min-shares: victim tx reverts - SAFE'`).
-- **ناکافی**: سرقت جزئی Rounding باقی می‌ماند — مدل: بدترین حالت در `S=1`: زیان قربانی **۲۴ از ۱۰۰ (۲۴٪)** در `D=50`. برای `S` بزرگ‌تر هم نسبت‌های کوچک‌تر ولی واقعی.
+- **ناکافی**: سرقت جزئی Rounding باقی می‌ماند — مدل: بدترین حالت در `S=1`: زیان قربانی **۲۴ از ۱۰۰ (۲۴٪)** در `D=50`؛ و **bound کلی ~۵۰٪** (فاز ۲۰۰هزارحالتی: ۴۹.۹۷٪ در `S=133914, k=1`؛ اثبات تحلیلی: `loss < v/2`). یعنی برای `S` بزرگ‌تر نه‌تنها کم نمی‌شود بلکه به نصف نزدیک‌تر می‌شود.
 - سپرده‌های عادی: سالم؛ برداشت‌ها: سالم؛ سازگاری با state موجود: عالی (تک‌خط). **توصیه: به‌عنوان لایه تدافعی، نه رفع ریشه‌ای**.
 
 ### R2. آفست سهم/دارایی مجازی (الگوی OpenZeppelin ERC-4626)
@@ -336,7 +349,7 @@ D_max = C − R − A − v        (شرط موفقیت تراکنش قربان�
 | معیار | R1 حداقل-سهم | R2 آفست مجازی (OZ) | R3 سهم قفل‌شده اولیه |
 |------|--------------|-------------------|---------------------|
 | حمله سهم-صفر | ✅ مسدود | ✅ مسدود (و زیان‌ده برای مهاجم) | ✅ مسدود (و زیان‌ده برای مهاجم) |
-| سرقت Rounding جزئی | ❌ تا ~۲۴٪ باقی است | ✅ ≤ ۱ lamport | ✅ غیرسودمند |
+| سرقت Rounding جزئی | ❌ تا ~۵۰٪ باقی است (bound `v/2`) | ✅ ≤ ۱ lamport | ✅ غیرسودمند |
 | سپرده/برداشت عادی | ✅ بدون تغییر | ✅ ضرر ≤ ۱ lamport | ✅ (هزینه کوچک اولین سپرده) |
 | سازگاری با state موجود | ✅ تک‌خط | ✅ تغییر فرمول‌ها | ✅ فقط شرط اولین سپرده |
 | پیچندگی اجرا | خیلی کم | متوسط (دقت دوپایه) | کم |

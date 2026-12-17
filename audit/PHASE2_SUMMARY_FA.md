@@ -10,7 +10,7 @@
 
 ## یافته‌های کلیدی
 
-1. **مسیر آسیب**: `shares_for_user = ⌊v·S/T⌋` (`add_liquidity.rs:114` + `calc.rs:24-31`) بدون هیچ بررسی `≥1`، مستقیماً به `mint_to` (`add_liquidity.rs:147`) می‌رود. `liq_pool_sol_leg_pda` یک `SystemAccount` است (`add_liquidity.rs:26`)؛ هرکس می‌تواند مستقیم SOL واریز کند و `T` را باد کند (`add_liquidity.rs:103-105`).
+1. **مسیر آسیب**: `shares_for_user = ⌊v·S/T⌋` (`add_liquidity.rs:114` + `calc.rs:24-31`) بدون هیچ بررسی `≥1`، مستقیماً به `mint_to` (`add_liquidity.rs:147`) می‌رود. `liq_pool_sol_leg_pda` یک `SystemAccount` است (`add_liquidity.rs:44`)؛ هرکس می‌تواند مستقیم SOL واریز کند و `T` را باد کند (`add_liquidity.rs:103-105`).
 2. **`mint_to(0)` مجاز است** — تأییدشده از سورس واقعی نسخه دقیق وابستگی‌ها: `spl-token v7.0.0` (`processor.rs:562-565`: شاخه `if amount == 0` صریحاً مجاز) + `anchor-spl v0.31.1` (`spl/src/token.rs:59-77`، wrapper بدون بررسی).
 3. **اثبات ریاضی دقیق (بدون تقریب)**: در استخر تازه با `A=1`، هر `D ≥ v` → `k_v = 0`؛ تراکنش قربانی موفق؛ مهاجم (تنها-LP) با `remove_liquidity` مبلغ `A+D+v` را برمی‌دارد → **سود = v دقیقاً**؛ donation کامل بازمی‌گردد (هزینه واقعی = فقط کارمزد tx).
 4. **خروجی مدل حساب صحیح دقیق** (`audit/poc-msa01/model_outputs.txt`) — برچسب: شبیه‌سازی، نه تست Anchor:
@@ -20,9 +20,11 @@
    - پای mSOL غیرصفر → donation لازم به اندازه ارزش استخر کم می‌شود.
 5. **`check_liquidity_cap`** (تحلیل اجباری): فقط در `add_liquidity` (`liq_pool.rs:87-97`)؛ donation و `deposit` از آن عبور می‌کنند. بازه حمله: `D ∈ [v, C−R−1−v]`؛ با پیش‌فرض `C=u64::MAX` همیشه ممکن. مرز رد دقیق مدل: `C = R+2v+1`.
 6. **رفع‌ها (تست‌شده در مدل)**:
-   - `require_gte!(shares,1)` → سهم-صفر را می‌بندد ولی **سرقت جزئی ~۲۴٪ باقی است** → **ناکافی به‌تنهایی**.
+   - `require_gte!(shares,1)` → سهم-صفر را می‌بندد ولی **سرقت جزئی Rounding تا ~۵۰٪ باقی است** (bound تحلیلی `v/2`؛ فاز مدل: ۴۹.۹۷٪) → **ناکافی به‌تنهایی**.
    - آفست مجازی OZ (`O=10^6`) → سود مهاجم **همیشه ≤ ۱−**؛ ضرر round-trip = ۱ lamport → **رفع ریشه‌ای ترجیحی**.
    - Dead shares (مثل Uniswap `MINIMUM_LIQUIDITY`) → حمله زیان‌ده برای هر `d≥1` → **رفع ساده و ایمن**.
+
+7. **مقیاس حمله (تأیید سورسی + مدل)**: `MAX_WITHDRAW_ATOM` (۰.۱ SOL) فقط سقفِ تنظیم `min_withdraw` توسط admin است (`config_marinade.rs:122-127`)؛ `remove_liquidity` هیچ حداقل تک‌پایه‌ای ندارد → حمله در **هر مقیاسی ≥ ۱ lamport** ممکن است (مدل: `A=1,D=1,v=1 → profit=1`).
 
 ## شدت پیشنهادی
 
