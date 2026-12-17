@@ -1,0 +1,173 @@
+
+==============================================================================
+MODEL OUTPUT — TEST A-D: fresh pool, attacker A=1 lamport, donation D=v, victim v=10 SOL
+==============================================================================
+  A_attacker_shares: 1
+  A_state_after: sol_leg=2039281 (available=1) msol_leg=0 lp_mint_supply=1 lp_supply_virtual=1 cap=18446744073709551615
+  B_sol_leg_before: 2039281
+  B_sol_leg_after: 10002039281
+  B_donation: 10000000000
+  C_status: SUCCESS
+  C_victim_shares: 0
+  C_pool_value_before_victim: 10000000001
+  C_state_after: sol_leg=20002039281 (available=20000000001) msol_leg=0 lp_mint_supply=1 lp_supply_virtual=1 cap=18446744073709551615
+  D_attacker_sol_out: 20000000001
+  D_attacker_msol_out: 0
+  D_attacker_invested: 10000000001
+  D_attacker_profit: 10000000000
+  D_victim_residual_value: 0
+  D_victim_loss: 10000000000
+  D_state_final: sol_leg=2039280 (available=0) msol_leg=0 lp_mint_supply=0 lp_supply_virtual=0 cap=18446744073709551615
+
+  victim loss    : 10000000000 lamports (10.000000000 SOL)
+  attacker profit: 10000000000 lamports (10.000000000 SOL)
+
+==============================================================================
+MODEL OUTPUT — TEST A-D: same but D = v-1 (just BELOW zero-share threshold)
+==============================================================================
+  C_status=SUCCESS victim_shares=1
+  victim loss    : 0
+  attacker profit: 0
+
+==============================================================================
+MODEL OUTPUT — TEST A-D: D = v/2 region (partial rounding theft, k_v>=1)
+==============================================================================
+  D=   4999999999: shares=2 victim_loss=0 attacker_profit=0
+  D=   5000000000: shares=1 victim_loss=2499999999 attacker_profit=2499999999
+  D=   5000000001: shares=1 victim_loss=2499999999 attacker_profit=2499999999
+  D=   9999999998: shares=1 victim_loss=0 attacker_profit=0
+  D=   9999999999: shares=1 victim_loss=0 attacker_profit=0
+  D=  10000000000: shares=0 victim_loss=10000000000 attacker_profit=10000000000
+  D=  10000000001: shares=0 victim_loss=10000000000 attacker_profit=10000000000
+
+==============================================================================
+MODEL OUTPUT — ATTACKER ECONOMICS: donation is REFUNDED to the sole-LP attacker (net cost ~= tx fees only)
+==============================================================================
+  D=  10000000000: attacker gets back sol=20000000001, invested=10000000001, PROFIT=10000000000 (= v in every case)
+  D=  20000000000: attacker gets back sol=30000000001, invested=20000000001, PROFIT=10000000000 (= v in every case)
+  D=  50000000000: attacker gets back sol=60000000001, invested=50000000001, PROFIT=10000000000 (= v in every case)
+  => for a sole-LP attacker the donation size is NOT a cost - it rotates back at withdrawal;
+     the only real attack cost is transaction fees (+ temporary capital lockup).
+
+==============================================================================
+MODEL OUTPUT — BOUNDARY: lp_supply=0 first deposit (value 0, and with pre-donation)
+==============================================================================
+  add(1) on fresh pool: shares=1 (1:1), pool value before=0, sol_leg=2039281 (available=1) msol_leg=0 lp_mint_supply=1 lp_supply_virtual=1 cap=18446744073709551615
+  add(1) after pre-donation 12345: shares=1, value_before=12345 -> first depositor takes the donation
+  add(0): DepositAmountIsTooLow(0<1)  (min_deposit=1)
+
+==============================================================================
+MODEL OUTPUT — BOUNDARY: lp_supply=1, zero-share threshold exact (v=100)
+==============================================================================
+  A=1 D=97: k_v=1 loss=1 profit=1
+  A=1 D=98: k_v=1 loss=0 profit=0
+  A=1 D=99: k_v=1 loss=0 profit=0
+  A=1 D=100: k_v=0 loss=100 profit=100
+  A=1 D=101: k_v=0 loss=100 profit=100
+  threshold: k_v = floor(v*A/(A+D)) = 0  <=>  D >= A*(v-1)+1 = v (for A=1)
+
+==============================================================================
+MODEL OUTPUT — BOUNDARY: small vs large existing supply (attacker IS the only LP)
+==============================================================================
+  S_first=       2: min donation for zero shares = 1999999999 lamports; k_v=0 loss=1000000000 profit=1000000000
+  S_first=      10: min donation for zero shares = 9999999991 lamports; k_v=0 loss=1000000000 profit=1000000000
+  S_first=    1000: min donation for zero shares = 999999999001 lamports; k_v=0 loss=1000000000 profit=1000000000
+  S_first= 1000000: min donation for zero shares = 999999999000001 lamports; k_v=0 loss=1000000000 profit=1000000000
+  S_first=100000000000000: min donation for zero shares = 99999999900000000000001 lamports; k_v=None loss=0 profit=0
+
+==============================================================================
+MODEL OUTPUT — BOUNDARY: total_liq_pool_value = 0 with lp_supply>0 (denominator==0 branch)
+==============================================================================
+  S=15 T_before=0: add(5) -> shares=5 (calc.rs denominator==0 returns amount)
+  note: proportional(denominator==0) -> Ok(amount) [calc.rs:12-13]
+
+==============================================================================
+MODEL OUTPUT — BOUNDARY: nonzero mSOL leg (TEST F) — attacker owns ALL shares of pool with mSOL in leg
+==============================================================================
+  pool before attack: sol_leg=3039280 (available=1000000) msol_leg=500000 lp_mint_supply=1000000 lp_supply_virtual=1000000 cap=18446744073709551615
+  value T=1500000, supply S=1000000, victim v=100000: zero-share needs D >= v*S - T + 1 = 99998500001
+  attacker: sol_out=99999600001 msol_out=500000 (takes the mSOL leg too!), invested=99999500001
+  victim shares=0  victim_loss=100000  attacker_profit=600000
+  NOTE: with a nonzero mSOL leg, required donation is REDUCED by the mSOL value (D = v*S - T + 1)
+
+==============================================================================
+MODEL OUTPUT — BOUNDARY: existing pool where attacker holds only HALF of LP shares
+==============================================================================
+  S=1000000 T=1000000: D_min_zero=99999000001
+  victim shares=0 victim_loss=100000  attacker_profit=-49999450001
+  => with partial ownership the donation leaks value to OTHER holders; profit turns NEGATIVE
+
+==============================================================================
+MODEL OUTPUT — TEST E: liquidity cap boundaries  (cap C on total sol_leg incl. rent R)
+==============================================================================
+  C=  18446744073709551615: D=1000000000 -> victim SUCCESS
+  C=            3000000000: D=1000000000 -> victim SUCCESS
+  C=            3002039281: D=1000000000 -> victim SUCCESS
+  C=            3002039280: D=1000000000 -> victim SUCCESS
+
+  feasible interval for D (zero shares AND victim tx succeeds):
+    D_min = A*(v-1)+1   (zero-share threshold: v*A < A+D)
+    D_max = C - R - A - v   (cap: (R+A+D) + v <= C)
+    non-empty iff A*(v-1)+1 <= C - R - A - v
+  C=100000000000000: D_min=1000000000  D_max=99998997960719  -> FEASIBLE
+  C=10000000000000: D_min=1000000000  D_max=9998997960719  -> FEASIBLE
+  C=   5000000000: D_min=1000000000  D_max=3997960719  -> FEASIBLE
+
+==============================================================================
+MODEL OUTPUT — TEST E supplement: exact cap REJECTION boundary (D=v=10^9, A=1)
+==============================================================================
+  C=2002039282 (boundary=2002039281): victim SUCCESS
+  C=2002039281 (boundary=2002039281): victim SUCCESS
+  C=2002039280 (boundary=2002039281): victim FAILED: LiquidityIsCapped(1002039281+1000000000>2002039280)
+  => victim deposit is rejected iff  C < R + A + D + v   (cap counts the RENT floor R too)
+
+==============================================================================
+MODEL OUTPUT — REMEDIATION R1: require_gte!(shares_for_user, 1)  — total theft blocked, partial theft REMAINS
+==============================================================================
+  scan A=1,S=1,D in [0,200], v=100 with R1:
+  worst attacker profit = 24 lamports at D=50 -> {'victim_shares': 1, 'victim_loss': 24, 'attacker_profit': 24, 'note': ''}
+  => R1 alone: zero-share blocked, but ~24.0% of victim deposit still stealable
+  example D=v=100 (would be total theft w/o fix): {'victim_shares': 0, 'victim_loss': 0, 'attacker_profit': 0, 'note': 'R1 min-shares: victim tx reverts - SAFE'}
+
+==============================================================================
+MODEL OUTPUT — REMEDIATION R2: OZ virtual shares  (offset O=10^6: shares=floor(v*(S+O)/(T+1)))
+==============================================================================
+  D=         0: k_v=50000050 loss=   0 profit=-1
+  D=         1: k_v=33333366 loss=   1 profit=-2
+  D=         2: k_v=25000025 loss=   0 profit=-3
+  D=         5: k_v=14285728 loss=   1 profit=-6
+  D=        10: k_v=8333341 loss=   1 profit=-11
+  D=        50: k_v=1923078 loss=   1 profit=-51
+  D=        99: k_v=990100 loss=   0 profit=-100
+  D=       100: k_v=980393 loss=   1 profit=-101
+  D=      1000: k_v=99800 loss=   1 profit=-1001
+  D=   1000000: k_v=  99 loss=   1 profit=-1000000
+  D=1000000000: k_v=   0 loss= 100 profit=-999999002
+  worst attacker profit over scan = -1 lamports at D=0 -> (all <= 0 => unprofitable)
+  ordinary round-trip check (no donation):
+  deposit 1 SOL via OZ formula: shares=1000999998; withdraw -> 999999999 lamports (loss 1)
+
+==============================================================================
+MODEL OUTPUT — REMEDIATION R3: dead shares (MINIMUM_LIQUIDITY=1000 locked on first deposit)
+==============================================================================
+  dead=    1: worst attacker profit over D-scan = -1 at D=0
+  dead=    2: worst attacker profit over D-scan = -1 at D=0
+  dead=   10: worst attacker profit over D-scan = -1 at D=0
+  dead= 1000: worst attacker profit over D-scan = -1 at D=0
+  dead=1000, zero-share attempt D=v=100: {'victim_shares': 991, 'victim_loss': 1, 'attacker_profit': -101, 'note': 'attacker withdrawal FAILED (WithdrawAmountIsTooLow(0)); residual share value counted'}
+  dead=1000, D=v=1 SOL: {'victim_shares': 1000, 'victim_loss': 499, 'attacker_profit': -999002, 'note': ''}
+  large attacker position (A=10^6, dead=1000, v=1 SOL, worst-ish D):
+  -> {'victim_shares': 1998003, 'victim_loss': 166, 'attacker_profit': -500334, 'note': ''}
+
+==============================================================================
+MODEL OUTPUT — ROUNDING DIRECTION CHECKS (protocol-favourable?)
+==============================================================================
+  proportional(10, 1, 3) = 3  (floor)
+  proportional(10, 3, 3) = 10
+  shares_from_value(5, 0, 0) = 5  (first mint 1:1)
+  shares_from_value(5, 100, 7) = 0  (floor(5*7/100)=0)
+  value_from_shares(3, 100, 7) = 42
+
+==============================================================================
+MODEL OUTPUT — END OF MODEL RUN
+==============================================================================
