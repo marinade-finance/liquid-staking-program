@@ -133,3 +133,82 @@ impl LiqPool {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOL: u64 = LAMPORTS_PER_SOL;
+
+    fn pool(target: u64, max_bp: u32, min_bp: u32) -> LiqPool {
+        LiqPool {
+            lp_mint: Pubkey::default(),
+            lp_mint_authority_bump_seed: 0,
+            sol_leg_bump_seed: 0,
+            msol_leg_authority_bump_seed: 0,
+            msol_leg: Pubkey::default(),
+            lp_liquidity_target: target,
+            lp_max_fee: Fee::from_basis_points(max_bp),
+            lp_min_fee: Fee::from_basis_points(min_bp),
+            treasury_cut: Fee::from_basis_points(2500),
+            lp_supply: 0,
+            lent_from_sol_leg: 0,
+            liquidity_sol_cap: u64::MAX,
+        }
+    }
+
+    #[test]
+    fn linear_fee_endpoints() {
+        let p = pool(50 * SOL, 300, 30);
+        assert_eq!(p.linear_fee(0), p.lp_max_fee);
+        assert_eq!(p.linear_fee(50 * SOL), p.lp_min_fee);
+        assert_eq!(p.linear_fee(u64::MAX), p.lp_min_fee);
+        assert_eq!(p.linear_fee(50 * SOL - 1).basis_points, 31); // one lamport short still rounds toward max
+    }
+
+    #[test]
+    fn linear_fee_midpoint_and_rounding() {
+        let p = pool(50 * SOL, 300, 30);
+        // 300 - floor(270 * 25 / 50) = 165
+        assert_eq!(p.linear_fee(25 * SOL).basis_points, 165);
+        // 300 - floor(270 * 0.9 / 50) = 300 - floor(4.86) = 296: the reduction is rounded down, so the fee rounds up
+        assert_eq!(p.linear_fee(9 * SOL / 10).basis_points, 296);
+    }
+
+    #[test]
+    fn linear_fee_is_monotonic_non_increasing() {
+        let p = pool(3_500 * SOL, 150, 3);
+        let mut prev = u32::MAX;
+        for i in 0..=400u64 {
+            let fee = p.linear_fee(i * 10 * SOL).basis_points;
+            assert!(fee <= prev && (3..=150).contains(&fee));
+            prev = fee;
+        }
+    }
+
+    #[test]
+    fn linear_fee_flat_when_min_equals_max() {
+        let p = pool(50 * SOL, 100, 100);
+        for l in [0, SOL, 49 * SOL, 50 * SOL, 1_000 * SOL] {
+            assert_eq!(p.linear_fee(l).basis_points, 100);
+        }
+    }
+
+    /// Replays a liquid_unstake observed on a devnet deployment of this program:
+    /// pool SOL leg holding 1 SOL available, mSOL price 1.0, 0.1 mSOL unstaked.
+    /// The program logged `msol_fee 2960000` and `treasury_msol_cut 740000`,
+    /// and the SOL leg paid out 97_040_000 lamports.
+    #[test]
+    fn liquid_unstake_fee_matches_devnet_trace() {
+        let p = pool(50 * SOL, 300, 30);
+        let available = SOL;
+        let msol_amount = SOL / 10;
+        let user_remove_lamports = msol_amount; // price 1.0
+        let fee = p.linear_fee(available - user_remove_lamports); // fee on the liquidity left after the user
+        assert_eq!(fee.basis_points, 296);
+        let msol_fee = fee.apply(msol_amount);
+        assert_eq!(msol_fee, 2_960_000);
+        assert_eq!(p.treasury_cut.apply(msol_fee), 740_000);
+        assert_eq!(msol_amount - msol_fee, 97_040_000);
+    }
+}

@@ -133,3 +133,39 @@ impl FromStr for FeeCents {
         f64::try_into(s.parse().map_err(|_| MarinadeError::CalculationFailure)?)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fee_apply_rounds_down() {
+        assert_eq!(Fee::from_basis_points(296).apply(100_000_000), 2_960_000);
+        assert_eq!(Fee::from_basis_points(1).apply(9_999), 0);
+        assert_eq!(Fee::from_basis_points(10_000).apply(u64::MAX), u64::MAX);
+    }
+
+    #[test]
+    fn fee_check_limits() {
+        assert!(Fee::from_basis_points(10_000).check().is_ok());
+        assert!(Fee::from_basis_points(10_001).check().is_err());
+    }
+
+    #[test]
+    fn fee_cents_apply_and_check() {
+        assert_eq!(
+            FeeCents::from_bp_cents(10_000).apply(1_000_000_000),
+            10_000_000
+        ); // 1%
+        assert_eq!(FeeCents::from_bp_cents(1).apply(999_999), 0);
+        assert!(FeeCents::from_bp_cents(1_000_000).check().is_ok());
+        assert!(FeeCents::from_bp_cents(1_000_001).check().is_err());
+    }
+
+    #[test]
+    fn display() {
+        assert_eq!(Fee::from_basis_points(296).to_string(), "2.96%");
+        assert_eq!(Fee::from_basis_points(3).to_string(), "0.03%");
+        assert_eq!(FeeCents::from_bp_cents(1).to_string(), "0.0001%");
+    }
+}
