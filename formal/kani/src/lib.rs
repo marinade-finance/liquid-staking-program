@@ -255,6 +255,34 @@ fn reserve_and_supply_bookkeeping_round_trips() {
     assert!(s.available_reserve_balance == reserve && s.msol_supply == supply);
 }
 
+// ---------------------------------------------------------------- epoch transition
+
+fn any_fee_result(_: &Fee, _: u64) -> u64 {
+    kani::any()
+}
+
+/// `on_stake_moved` counts from zero in a new epoch and adds up within one, whatever the cap.
+#[kani::proof]
+#[kani::stub(marinade_finance::state::fee::Fee::apply, any_fee_result)]
+fn stake_moved_counter_restarts_with_the_epoch() {
+    let mut s = any_state();
+    let (epoch, moved) = (s.last_stake_move_epoch, s.stake_moved);
+    let clock = Clock {
+        epoch: kani::any(),
+        ..Clock::default()
+    };
+    let amount = any_lamports();
+    let result = s.on_stake_moved(amount, &clock);
+    let expected = if clock.epoch == epoch {
+        moved + amount
+    } else {
+        amount
+    };
+    assert!(s.stake_moved == expected);
+    assert!(s.last_stake_move_epoch == clock.epoch);
+    core::mem::forget(result);
+}
+
 // ---------------------------------------------------------------- list
 
 /// push / get / set / remove on the on-chain list: other records are untouched, remove

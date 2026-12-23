@@ -1,0 +1,29 @@
+[package]
+name = "marinade-finance-svm-tests"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Own workspace: the program's workspace and lock file stay untouched
+[workspace]
+
+[dependencies]
+marinade-finance = { path = "../../programs/marinade-finance", features = ["no-entrypoint"] }
+anchor-lang = "=0.31.1"
+anchor-spl = { version = "=0.31.1", default-features = false, features = ["stake", "mint", "token"] }
+bincode = "1"
+litesvm = "=0.18.5"
+# the VM uses newer Solana types than the program; versions follow litesvm
+solana-account = "4"
+solana-address = "2"
+solana-clock = "3"
+solana-epoch-rewards = "3"
+solana-epoch-schedule = "3"
+solana-instruction = "3"
+solana-instruction-error = "2"
+solana-message = "4"
+solana-transaction = "4"
+solana-transaction-error = "3"
+
+[profile.dev]
+opt-level = 1
