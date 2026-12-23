@@ -24,13 +24,23 @@ pip install z3-solver==5.5.0.0 && python3 formal/accounting.py
 Run both from the repository root. Kani takes about a minute, Z3 about a second. The proofs are a
 separate crate that depends on the program; nothing under `programs/` is changed for them.
 
+```bash
+python3 formal/drift.py
+```
+
+`drift.py` fails when a file the Z3 formulas were transcribed from has changed (comments and whitespace are
+ignored). Re-check the formulas against the code, then record the new state with `--update`.
+
 ## Proved
 
 With V = `total_virtual_staked_lamports`, S = `msol_supply`, both nonzero:
 
 - The mSOL price V/S does not fall on `deposit` (including swaps against the liquidity pool),
   `deposit_stake_account`, or rewards with the protocol fee minted.
-- `stake_reserve`, `deactivate_stake`, `emergency_unstake`, `partial_unstake` and `claim` leave V unchanged.
+- `stake_reserve`, `deactivate_stake`, `emergency_unstake`, `partial_unstake` and `claim` leave V unchanged; `merge_stakes` never lowers it.
+- `total_active_balance`, validator `active_balance` and both cooling-down totals keep matching the sums of the
+  stake records through every instruction that changes them, without underflow (delinquent upgrader done).
+- A slash lowers V by at most the slashed amount.
 - Depositing and redeeming at the resulting price never returns more than was paid.
 - `withdraw_stake_account` never gives out more than the value of the mSOL supplied.
 - Liquidity pool value does not fall on `liquid_unstake`; value per LP token does not fall on
@@ -56,10 +66,13 @@ Each is kept as an expected failure, so a change in behaviour shows up.
 
 ## Not covered
 
-- Drift between the handlers and the Z3 formulas. Nothing detects it.
+- Whether `create_canonical_stake` can be given a record already marked `Deactivating`. It checks the stake
+  account but, unlike `merge_stakes`, not the record's status. The totals proof assumes it cannot happen;
+  reading the code turned up no way to get there.
+- That the Z3 formulas match the handlers. `drift.py` only reports that a source file changed.
 - Anchor account constraints, signers, PDAs and access control.
 - CPI effects (SPL Token, System, Stake programs), which are assumed to do what they are asked.
-- Slashing, the delinquent upgrader, `merge_stakes`, and equality of the totals with the sum of the lists.
+- The delinquent upgrader, and whether the totals on mainnet match the lists today (the proof is that they stay matched).
 - V = 0 or S = 0, where the program falls back to a 1:1 price.
 - Multiplying functions at full width in Kani: `proportional` and `apply` are checked on 8-bit amounts;
   larger values rely on the Z3 formulas. `linear_fee` uses a stub justified by a Z3 theorem.

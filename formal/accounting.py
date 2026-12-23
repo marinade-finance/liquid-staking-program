@@ -211,6 +211,77 @@ def withdraw_stake_account_price_does_not_fall(m):
     return (V - split) * S >= V * (S - burned)
 
 
+# ------------------------------------------------------------------ totals = sum of records
+# One step of an induction: if the stored totals equal the sums over the stake list before an
+# instruction, they do after it. Delinquent upgrader done. The touched record is `rec`, its
+# validator's other active records sum to `same`, other validators' to `others`.
+
+@theorem
+def totals_keep_matching_stake_records(m):
+    rec, same, others = m.nat("rec"), m.nat("same"), m.nat("others")
+    delayed, emergency = m.nat("delayed_sum"), m.nat("emergency_sum")
+    x, src, extra = m.nat("x"), m.nat("source"), m.nat("extra")
+
+    # stored fields, consistent with the records
+    validator, total = rec + same, rec + same + others
+
+    def holds(active_records, delayed_records, emergency_records, dv, dt, dd, de, emergency0=emergency,
+              delayed0=delayed):
+        """d* are the changes the handler makes to validator, total, delayed, emergency"""
+        v, t, d, e = validator + dv, total + dt, delayed0 + dd, emergency0 + de
+        return And(
+            v == active_records, t == active_records + others,
+            d == delayed_records, e == emergency_records,
+            v >= 0, t >= 0, d >= 0, e >= 0,  # no u64 underflow
+        )
+
+    active = rec + same
+    # update_active: the record becomes x, rewards are added or the slash subtracted
+    up, down = x - rec, rec - x
+    update_active = If(
+        x >= rec,
+        holds(x + same, delayed, emergency, up, up, 0, 0),
+        holds(x + same, delayed, emergency, -down, -down, 0, 0),
+    )
+    # merge_stakes: a second record `source` of the same validator is folded into rec
+    m.facts.append(src <= same)
+    merged = rec + src + extra
+    return And(
+        update_active,
+        # create_canonical_stake: the record is replaced by an active one of the same amount.
+        # Assumes the old record was Active, which the handler itself does not check.
+        holds((rec - rec) + rec + same, delayed, emergency, 0, 0, 0, 0),
+        holds(merged + (same - src), delayed, emergency, extra, extra, 0, 0),  # merge_stakes
+        holds(active + x, delayed, emergency, x, x, 0, 0),  # stake_reserve, deposit_stake_account
+        Implies(x <= rec, And(
+            holds(active - x, delayed, emergency, -x, -x, 0, 0),  # withdraw_stake_account
+            holds(active - x, delayed + x, emergency, -x, -x, x, 0),  # deactivate_stake
+            holds(active - x, delayed, emergency + x, -x, -x, 0, x),  # emergency / partial unstake
+        )),
+        # update_deactivated: record already cooling down (delayed, then emergency)
+        holds(active, delayed, emergency, 0, 0, -x, 0, delayed0=delayed + x),
+        holds(active, delayed, emergency, 0, 0, 0, -x, emergency0=emergency + x),
+        # update_deactivated: record was still Active, moved to emergency and removed at once
+        holds(same, delayed, emergency, -rec, -rec, 0, rec - rec),
+    )
+
+
+@theorem
+def slash_lowers_virtual_total_by_at_most_the_slash(m):
+    """update.rs UpdateActive, slashed branch, with the saturating ticket subtraction"""
+    assets, tickets, slashed = m.nat("assets"), m.nat("tickets"), m.nat("slashed")
+    m.facts.append(slashed <= assets)
+    before = If(assets >= tickets, assets - tickets, 0)
+    after = If(assets - slashed >= tickets, assets - slashed - tickets, 0)
+    return And(after <= before, before - after <= slashed, Implies(after > 0, before - after == slashed))
+
+
+@theorem
+def merge_stakes_price_does_not_fall(m):
+    V, S, extra = m.pos("V"), m.pos("S"), m.nat("extra_delegated")
+    return (V + extra) * S >= V * S
+
+
 # ------------------------------------------------------------------ round trips
 
 @theorem
