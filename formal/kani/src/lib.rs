@@ -1,12 +1,13 @@
-//! Kani proof harnesses. Compiled only under `cargo kani`, never into the program.
+//! Kani proof harnesses for the marinade-finance crate, which they use as a dependency.
 //! They call the production functions directly. See formal/README.md for scope and limits.
+#![cfg(kani)]
 
-use crate::calc::proportional;
-use crate::state::{
+use anchor_lang::prelude::*;
+use marinade_finance::calc::proportional;
+use marinade_finance::state::{
     delinquent_upgrader::DelinquentUpgraderState, liq_pool::LiqPool, list::List,
     stake_system::StakeSystem, validator_system::ValidatorSystem, Fee, FeeCents, State,
 };
-use anchor_lang::prelude::*;
 
 /// Upper bound on any lamport amount: 2^60 is above 1.1e18 lamports (1.1 billion SOL),
 /// while total SOL supply is roughly 6e17 lamports.
@@ -169,7 +170,7 @@ fn proportional_part(amount: u64, numerator: u64, denominator: u64) -> Result<u6
 /// With the limits enforced by `LiqPool::validate`, the liquid unstake fee stays within
 /// [lp_min_fee, lp_max_fee] and computing it cannot panic. All u64 inputs.
 #[kani::proof]
-#[kani::stub(crate::calc::proportional, proportional_part)]
+#[kani::stub(marinade_finance::calc::proportional, proportional_part)]
 fn linear_fee_stays_within_configured_range() {
     let pool = any_liq_pool();
     // the conditions of LiqPool::validate

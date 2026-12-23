@@ -1,0 +1,15 @@
+[package]
+name = "marinade-finance-proofs"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Own workspace: the program's workspace and lock file stay untouched
+[workspace]
+
+[dependencies]
+marinade-finance = { path = "../../programs/marinade-finance", features = ["no-entrypoint"] }
+anchor-lang = "=0.31.1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

@@ -4,7 +4,7 @@ Two layers, because no single free tool handles both:
 
 | Layer | Checks | Against |
 | --- | --- | --- |
-| Kani, `programs/marinade-finance/src/proofs.rs` | fees, fee curve, `stake_delta`, virtual total, list removal | the production Rust functions |
+| Kani, `formal/kani` | fees, fee curve, `stake_delta`, virtual total, list removal | the production Rust functions |
 | Z3, `formal/accounting.py` | share-price math of the instruction handlers, for integers of any size | formulas **transcribed by hand** from the handlers |
 
 ## Run
@@ -14,15 +14,15 @@ cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup
 ```
 
 ```bash
-cargo kani -p marinade-finance -Z stubbing -Z unstable-options --harness-timeout 2m -j 4 --output-format terse
+cd formal/kani && cargo kani -Z stubbing -Z unstable-options --harness-timeout 2m -j 4 --output-format terse
 ```
 
 ```bash
 pip install z3-solver==5.5.0.0 && python3 formal/accounting.py
 ```
 
-Kani takes about a minute, Z3 about a second. `proofs.rs` is behind `#[cfg(kani)]` and is
-not part of the program build.
+Run both from the repository root. Kani takes about a minute, Z3 about a second. The proofs are a
+separate crate that depends on the program; nothing under `programs/` is changed for them.
 
 ## Proved
 

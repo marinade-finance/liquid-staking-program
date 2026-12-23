@@ -84,7 +84,7 @@ def deposit(m):
 
 @theorem
 def proportional_of_a_part_is_bounded(m):
-    """calc::proportional with numerator <= denominator (stubbed in proofs.rs)"""
+    """calc::proportional with numerator <= denominator (stubbed in formal/kani)"""
     amount, num, den = m.nat("amount"), m.nat("num"), m.pos("den")
     m.facts.append(num <= den)
     return m.floor_div(amount, num, den) <= amount

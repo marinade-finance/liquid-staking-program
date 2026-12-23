@@ -275,7 +275,3 @@ pub mod marinade_finance {
         ctx.accounts.process(max_validators)
     }
 }
-
-// At the end of the file so that line numbers above (embedded in the binary by source!()) don't move
-#[cfg(kani)]
-mod proofs;
