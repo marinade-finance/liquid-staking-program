@@ -52,7 +52,8 @@ regardless of who submits the work, pays fees or retries.
    errors and transient CPI failures are never reasons to skip. A zero
    or negative delta must not consume a rank. Recompute the live delta
    and shortfall on every step and retain the existing stake safety checks.
-   Apply those checks within the frozen pass limits below.
+   A skip is valid only while its eligibility checks hold. Apply the pass
+   limits in step 5 and invalidate stale skips as described in step 6.
 5. **Separate new liquidity from the current pass.** At pass start fix the
    positive delta budget and the total stake target used to derive individual
    targets. At each step cap the remaining budget by the live positive delta
@@ -64,8 +65,26 @@ regardless of who submits the work, pays fees or retries.
    This avoids cursor resets on tiny deposits. Preserve existing limits on
    repeat allocations. A retry cannot open a pass. Retire prior epochs and
    reject replay. Keep negative deltas independent.
+6. **Recheck earlier ranks after balance decreases.** A
+   [stake withdrawal](../programs/marinade-finance/src/instructions/user/withdraw_stake_account.rs)
+   can reduce a validator's active balance without adding anything to the
+   reserve. Every path that reduces active balance, including unstaking
+   and slash accounting, must invalidate the affected rank in the same
+   transaction. Record the earliest affected rank on shared writable state
+   using the sealed vote-to-rank mapping. If the rank is unavailable, mark
+   the list for recheck from rank zero. Withdrawals must remain available.
+   Before validating the next vote, use the earlier of the cursor and that
+   recorded rank. A request for a later rank cannot clear the invalidation.
+   Consume it only when the correct step commits, then continue in order,
+   checking live eligibility again. Apply the same rule from rank zero for
+   a global change that could make an earlier skip eligible.
 
-## Acceptance example
+   Rechecking does not replenish the budget, start a new pass or authorize
+   a second payment. Retain the record of funded ranks across rewinds.
+   A rank already funded in this pass must wait for an authorized extra
+   pass. An allocation that committed before the withdrawal stands.
+
+## Acceptance examples
 
 This executable specification illustrates only ordering for a fixed positive
 delta, integral SOL amounts and a 1 SOL minimum. A caller can always retry
@@ -96,6 +115,49 @@ for calls in [&[0, 1][..], &[1, 0, 1], &[1, 1, 0, 0, 1, 1]] {
 }
 ```
 
+For a withdrawal, suppose A was skipped at its 100 SOL target. B is short
+10 SOL and the pass has 4 SOL left. A withdrawal reduces A's active balance
+to 90 SOL before B is processed. Assume A's live target, after applying
+the pass limits, is still at least 94 SOL. B's request must leave all 4 SOL
+available for A. This example isolates cursor invalidation with fixed
+targets. The program must recompute the actual targets at execution.
+
+```rust
+let mut next = 0;
+let mut dirty: Option<usize> = None;
+let mut active = [100_u64, 10];
+let targets = [100_u64, 20];
+let mut remaining = 4_u64;
+let mut funded = [false; 2];
+
+let mut step = |rank: usize, active: &mut [u64; 2], dirty: &mut Option<usize>| {
+    let expected = next.min(dirty.unwrap_or(next));
+    if rank != expected || rank >= active.len() || remaining == 0 {
+        return 0;
+    }
+    let amount = if funded[rank] {
+        0
+    } else {
+        targets[rank].saturating_sub(active[rank]).min(remaining)
+    };
+    active[rank] += amount;
+    remaining -= amount;
+    funded[rank] |= amount > 0;
+    next = rank + 1;
+    *dirty = None;
+    amount
+};
+
+assert_eq!(step(0, &mut active, &mut dirty), 0); // A at target
+active[0] -= 10;
+dirty = Some(0); // atomic with the withdrawal
+assert_eq!(step(1, &mut active, &mut dirty), 0); // stale request for B
+assert_eq!(dirty, Some(0));
+assert_eq!(step(0, &mut active, &mut dirty), 4);
+assert_eq!(step(1, &mut active, &mut dirty), 0);
+assert_eq!(active, [94, 10]);
+```
+
 For a changing-balance test, suppose the pass starts with a 4 SOL budget.
 A is skipped with a 0.5 SOL shortfall below the minimum. A deposit of 2 SOL
 would raise A's shortfall to 1.5 SOL under fresh targets. B can receive at
@@ -106,8 +168,14 @@ delta falls to 3 SOL before B is processed, B can receive at most 3 SOL.
 Before deployment, also test concurrent submissions, ties, stale and
 incomplete lists, reordered validator indices, failed delegation and retry,
 dust, epoch rollover, changing reserve balances, extra runs, rent refunds
-and attempts to use the old instruction. Measure worst-case completion
-time for a full pass, including skips, within the available stake window.
+and attempts to use the old instruction. Test withdrawals from skipped
+and funded validators, multiple active-balance decreases in reverse rank
+order, rollback of a withdrawal, and a reduced live target that still
+justifies a skip. Verify that the earliest affected rank wins and no
+rewind permits double funding. Measure completion time under repeated
+invalidations as well as ordinary skips. If rechecks prevent completion
+within the stake window, alert operators and carry unallocated stake
+forward without bypassing priority.
 
 ## Rollout decision
 
