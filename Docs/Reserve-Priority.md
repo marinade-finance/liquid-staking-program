@@ -52,10 +52,18 @@ regardless of who submits the work, pays fees or retries.
    errors and transient CPI failures are never reasons to skip. A zero
    or negative delta must not consume a rank. Recompute the live delta
    and shortfall on every step and retain the existing stake safety checks.
-5. **Specify subsequent passes.** When further stake becomes available,
-   restart from the highest rank for each authorized extra pass, preserving
-   the existing limits on repeat allocations. A retry cannot open a pass.
-   Retire prior epochs and reject replay. Keep negative deltas independent.
+   Apply those checks within the frozen pass limits below.
+5. **Separate new liquidity from the current pass.** At pass start fix the
+   positive delta budget and the total stake target used to derive individual
+   targets. At each step cap the remaining budget by the live positive delta
+   and each target by its live value. Neither cap can increase during the
+   pass. Apply the dust rule only within that budget. New deposits cannot
+   increase a lower rank's allocation or invalidate an earlier skip. Reserve
+   the increase for an authorized new pass starting at the highest rank,
+   rechecking all skipped entries before lower ranks can use new funds.
+   This avoids cursor resets on tiny deposits. Preserve existing limits on
+   repeat allocations. A retry cannot open a pass. Retire prior epochs and
+   reject replay. Keep negative deltas independent.
 
 ## Acceptance example
 
@@ -87,6 +95,13 @@ for calls in [&[0, 1][..], &[1, 0, 1], &[1, 1, 0, 0, 1, 1]] {
     assert_eq!(allocate(calls, 0, [80, 80]), [0, 0]);
 }
 ```
+
+For a changing-balance test, suppose the pass starts with a 4 SOL budget.
+A is skipped with a 0.5 SOL shortfall below the minimum. A deposit of 2 SOL
+would raise A's shortfall to 1.5 SOL under fresh targets. B can receive at
+most the original 4 SOL this pass. If a new pass is authorized, A must be
+considered before B for the additional 2 SOL. Conversely, if the available
+delta falls to 3 SOL before B is processed, B can receive at most 3 SOL.
 
 Before deployment, also test concurrent submissions, ties, stale and
 incomplete lists, reordered validator indices, failed delegation and retry,
