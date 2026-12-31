@@ -45,9 +45,9 @@ regardless of who submits the work, pays fees or retries.
    on the same writable state. All entry points for positive reserve
    allocations must observe the same rule, including legacy calls.
 4. **Make progress permissionless.** Advance only after a successful
-   allocation or an on-chain proof that this entry cannot receive stake
-   in the pass. Examples include an already satisfied target or a shortfall
-   below the minimum after applying the existing dust rule. Require the
+   allocation or an on-chain proof that the current target is satisfied
+   or the amount is below the minimum after applying the existing dust
+   rule. A repeat-allocation limit alone never justifies a skip. Require the
    correct vote and accounts even for a skip. Missing accounts, caller
    errors and transient CPI failures are never reasons to skip. A zero
    or negative delta must not consume a rank. Recompute the live delta
@@ -81,8 +81,18 @@ regardless of who submits the work, pays fees or retries.
 
    Rechecking does not replenish the budget, start a new pass or authorize
    a second payment. Retain the record of funded ranks across rewinds.
-   A rank already funded in this pass must wait for an authorized extra
-   pass. An allocation that committed before the withdrawal stands.
+   An allocation that committed before the withdrawal stands.
+7. **Stop the pass if the repeat limit blocks a higher rank.** Compute
+   the eligible amount first, including live targets, the budget and dust
+   rules. If positive and the rank cannot be funded again, atomically
+   mark the pass blocked at that rank. Leave the cursor there and preserve
+   the remaining reserve and extra-run allowance. No further allocation
+   can occur in this pass, even on a retry or another invalidation. Only
+   an independently authorized new pass may resume from the top, computing
+   its budget from the live delta once and respecting epoch-wide repeat
+   limits. If no extra pass is authorized, leave the stake in reserve for
+   the next epoch. This can leave stake idle after a withdrawal. Monitor
+   blocked passes and measure that cost before enabling this policy.
 
 ## Acceptance examples
 
@@ -119,43 +129,75 @@ For a withdrawal, suppose A was skipped at its 100 SOL target. B is short
 10 SOL and the pass has 4 SOL left. A withdrawal reduces A's active balance
 to 90 SOL before B is processed. Assume A's live target, after applying
 the pass limits, is still at least 94 SOL. B's request must leave all 4 SOL
-available for A. This example isolates cursor invalidation with fixed
-targets. The program must recompute the actual targets at execution.
+available for A.
+
+Now consider a withdrawal from a **funded** rank.
+A receives 80 SOL out of 100 SOL, then loses 10 SOL of active stake.
+If A is eligible for another 10 SOL but cannot be funded again, neither
+A nor B may receive the remaining 20 SOL in this pass. These examples
+use fixed targets to isolate ordering. The program must recompute actual
+targets at execution.
 
 ```rust
-let mut next = 0;
-let mut dirty: Option<usize> = None;
-let mut active = [100_u64, 10];
-let targets = [100_u64, 20];
-let mut remaining = 4_u64;
-let mut funded = [false; 2];
+#[derive(Default)]
+struct Pass {
+    active: [u64; 2],
+    remaining: u64,
+    next: usize,
+    funded: [bool; 2],
+    blocked: bool,
+}
 
-let mut step = |rank: usize, active: &mut [u64; 2], dirty: &mut Option<usize>| {
-    let expected = next.min(dirty.unwrap_or(next));
-    if rank != expected || rank >= active.len() || remaining == 0 {
-        return 0;
+impl Pass {
+    fn withdraw(&mut self, rank: usize, amount: u64) {
+        self.active[rank] -= amount;
+        // Equivalent to applying the earliest invalidation before the next step.
+        if !self.blocked {
+            self.next = self.next.min(rank);
+        }
     }
-    let amount = if funded[rank] {
-        0
-    } else {
-        targets[rank].saturating_sub(active[rank]).min(remaining)
-    };
-    active[rank] += amount;
-    remaining -= amount;
-    funded[rank] |= amount > 0;
-    next = rank + 1;
-    *dirty = None;
-    amount
-};
 
-assert_eq!(step(0, &mut active, &mut dirty), 0); // A at target
-active[0] -= 10;
-dirty = Some(0); // atomic with the withdrawal
-assert_eq!(step(1, &mut active, &mut dirty), 0); // stale request for B
-assert_eq!(dirty, Some(0));
-assert_eq!(step(0, &mut active, &mut dirty), 4);
-assert_eq!(step(1, &mut active, &mut dirty), 0);
-assert_eq!(active, [94, 10]);
+    fn step(&mut self, rank: usize) -> u64 {
+        if self.blocked || rank != self.next || rank >= self.active.len() || self.remaining == 0 {
+            return 0;
+        }
+        let targets = [100_u64, 20];
+        let amount = targets[rank].saturating_sub(self.active[rank]).min(self.remaining);
+        if amount > 0 && self.funded[rank] {
+            self.blocked = true;
+            return 0;
+        }
+        self.active[rank] += amount;
+        self.remaining -= amount;
+        self.funded[rank] |= amount > 0;
+        self.next += 1;
+        amount
+    }
+}
+
+let mut skipped = Pass { active: [100, 10], remaining: 4, ..Pass::default() };
+assert_eq!(skipped.step(0), 0);
+skipped.withdraw(0, 10);
+assert_eq!(skipped.step(1), 0);
+assert_eq!(skipped.step(0), 4);
+assert_eq!(skipped.step(1), 0);
+assert_eq!(skipped.active, [94, 10]);
+
+let mut paid = Pass { active: [20, 0], remaining: 100, ..Pass::default() };
+assert_eq!(paid.step(0), 80);
+paid.withdraw(0, 10);
+assert_eq!(paid.step(1), 0); // B cannot bypass the recheck
+assert_eq!(paid.step(0), 0); // A cannot be paid twice
+assert!(paid.blocked);
+for rank in [1, 0, 1] {
+    assert_eq!(paid.step(rank), 0);
+}
+assert_eq!((paid.next, paid.remaining, paid.active), (0, 20, [90, 0]));
+paid.withdraw(0, 1); // further withdrawals still work and cannot reopen this pass
+assert_eq!(paid.active[0], 89);
+assert!(paid.blocked);
+assert_eq!(paid.step(1), 0);
+assert_eq!(paid.remaining, 20);
 ```
 
 For a changing-balance test, suppose the pass starts with a 4 SOL budget.
